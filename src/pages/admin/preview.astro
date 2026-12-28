@@ -1,0 +1,11 @@
+---
+import Article from '../../components/Article.astro';
+import { toPost } from '../../lib';
+import { allowed } from '../../server/auth';
+import { fresh } from '../../server/posts';
+if (!allowed(Astro.cookies)) return Astro.redirect('/blog/admin/');
+const doc = (await fresh()).docs.find((d) => d.slug === Astro.url.searchParams.get('slug')), lang = Astro.url.searchParams.get('lang') === 'hi' ? 'hi' as const : 'en' as const;
+if (!doc) return new Response(null, { status: 404 });
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<Article post={toPost(doc, lang)} lang={lang} draft />

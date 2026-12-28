@@ -1,0 +1,63 @@
+---
+// Home shows the category cards. A tap opens the reader: categories in a side bar ("All" first), blogs beside it, newest first, 7 on a page.
+// The page numbers and what is visible are set in src/scripts/site.js.
+import Art from './Art.astro';
+import { CATS, T, catUrl, lineOf, url, type Lang } from '../config';
+import { artOf, catsOf, day, fmtShort, postsFor, slugOf } from '../lib';
+const PER_PAGE = 7; // one large and six small
+// `topic`: the page of one category. Without it: the home page, where the reader is hidden behind the cards.
+const { lang, topic } = Astro.props as { lang: Lang; topic?: string };
+const Heading = topic ? 'h1' : 'h2';
+const t = T[lang], home = url(lang);
+const posts = (await postsFor(lang)).sort((a, b) => +b.data.date - +a.data.date || +b.data.featured - +a.data.featured);
+const art: Record<string, string> = { relationships: 'match', money: 'biz', career: 'career', health: 'health', personality: 'personality', transits: 'saturn' };
+// Side bar icon and its colour. A category without one gets the star.
+const icons: Record<string, [string, string]> = {
+  all: ['#fcc63d', 'M5 5h5.5v5.5H5zM13.5 5H19v5.5h-5.5zM5 13.5h5.5V19H5zM13.5 13.5H19V19h-5.5z'],
+  relationships: ['#ff8a73', 'M12 19.5C5.5 15 3.5 12 3.5 9A4.3 4.3 0 0 1 12 7.6 4.3 4.3 0 0 1 20.500 9c0 3-2 6-8.500 10.500z'],
+  money: ['#fcc63d', 'M7 5h10M7 9.300h10M7 5h3.500a4.200 4.200 0 0 1 0 8.500H7l7 6.500'],
+  career: ['#8db4ff', 'M4 8.500h16V19H4zM9 8.500V5h6v3.500M4 13h16M12 12v2.500'],
+  health: ['#6fe3a5', 'M3 12.500h4L10 6l4 12 2.700-5.500H21'],
+  personality: ['#d3a8ff', 'M12 11.500a3.800 3.800 0 1 0 0-7.600 3.800 3.800 0 0 0 0 7.600zM4.500 20c.6-3.800 3.500-5.800 7.500-5.800s6.900 2 7.500 5.800'],
+  transits: ['#ffb36b', 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM7.300 13.800C4 16.300 2.300 18.300 3 19.300c1 1.400 6-1 10.700-4.600C18.400 11 22 6.500 21 5c-.7-1-3.200 0-6.300 1.800'],
+};
+const icon = (key: string) => icons[key] ?? ['#fcc63d', 'M12 3.500l2.200 6.300 6.300 2.200-6.300 2.200L12 20.500l-2.200-6.300L3.500 12l6.300-2.200z'];
+const shown = posts.filter((p) => !topic || topic === 'all' || catsOf(p).includes(topic as never));
+const go = 'M9 6l6 6-6 6';
+const groups = Object.entries(CATS)
+  .map(([key, c]) => ({ key, name: c[lang], line: lineOf(c, lang), first: posts.find((p) => catsOf(p).includes(key as never)) }))
+  .filter((g) => g.first).map((g) => ({ ...g, art: art[g.key] ?? artOf(g.first!) }));
+// Cards per row, so that no card is left alone: 5 stay in one row, 6 make 3 + 3, 8 make 4 + 4
+const n = groups.length, cols = n <= 5 ? n : n === 6 ? 3 : n <= 8 ? 4 : 5;
+---
+<section class="topicbox" id="posts" data-per={PER_PAGE} data-now={topic}><div class="in">
+  {!topic && <div class="cards">
+    <h2 class="pick">{t.topicsH}</h2>
+    <div class="tabs" style={`--cols:${cols}`}>
+      {groups.map((g, i) => <a href={catUrl(lang, g.key)}><Art name={g.art} sizes={n % 2 && i === n - 1 ? '(max-width: 760px) 94vw, 380px' : '(max-width: 760px) 240px, 380px'} eager /><span class="lbl"><b>{g.name}</b><span>{g.line}</span><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span></a>)}
+    </div>
+    <a class="seeall" href={catUrl(lang, 'all')}>{t.seeAll}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
+  </div>}
+  <div class="reader" hidden={!topic}>
+    <aside><div class="sidetop"><a class="back" href={home}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg><span>{t.back}</span></a>
+      <button class="fold" type="button" aria-expanded="true" aria-label={t.sideClose} title={t.sideClose} data-open={t.sideOpen} data-close={t.sideClose}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.500" width="17" height="15" rx="3.500" /><path d="M9.500 4.500v15" /><path class="chev" d="M16 9.500L13.500 12l2.500 2.500" /></svg></button></div>
+      <nav class="side" aria-label={t.topicsNav}>
+        <b class="sideh">{t.cats}</b>
+        {[{ key: 'all', name: t.all, long: t.allBlogs }, ...groups.map((g) => ({ key: g.key, name: g.name, long: g.name }))].map((g) => <a href={catUrl(lang, g.key)} aria-current={topic === g.key ? 'true' : undefined} data-topic={g.key} data-name={g.long} style={`--c:${icon(g.key)[0]}`}>
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={icon(g.key)[1]} /></svg><span>{g.name}</span><svg class="to" viewBox="0 0 24 24" aria-hidden="true"><path d={go} /></svg></a>)}
+      </nav></aside>
+    <div class="titles">
+      <Heading tabindex="-1" data-heading>{topic && topic !== 'all' ? CATS[topic as keyof typeof CATS][lang] : t.allBlogs}</Heading>
+      <ul>{shown.map((p, i) => <li class={topic && !i ? 'lg' : 'sm'} hidden={!!topic && i >= PER_PAGE} data-cats={catsOf(p).join(' ')}><a href={url(lang, slugOf(p))}>
+        <Art name={artOf(p)} sizes={topic && !i ? '(max-width: 760px) 94vw, 270px' : '220px'} eager={!!topic && !i} first={!!topic && !i} />
+        <span class="tx">
+          <span class="when"><em data-new={p.data.date.toISOString()} hidden>{t.fresh}</em><small><time datetime={day(p.data.date)}>{fmtShort(p.data.date, lang)}</time> · {p.data.minutes} {t.min}</small></span>
+          <strong>{p.data.title}</strong>
+          <span class="d">{p.data.description}</span><span class="cta gold"><span>{t.read}</span><i><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></i></span>
+        </span>
+        <i class="arr"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></i>
+      </a></li>)}</ul>
+      <nav class="pages" aria-label={t.pages} data-prev={t.prev} data-next={t.nextPage} hidden></nav>
+    </div>
+  </div>
+</div></section>

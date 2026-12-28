@@ -1,0 +1,11 @@
+/* Divyantar blog colours and fonts. Change them here only. */
+:root {
+  --bg: #0e1030; --card: #141846; --card-end: #101438; --band: #12163d; /* same as divyantar.com */
+  --panel: #141846; --raise: #1f2663; --bar: #0d1032; --deep: #0e1030; --footer: #0a0c24;
+  --text: #fbf5e6; --soft: #d4d5ee; --mute: #b9bbdd;
+  --gold: #f2a93b; --gold-light: #f7b84f; --gold-deep: #e8923a;
+  --green: #6fe3a5; --coral: #ff7a6b;
+  --line: rgba(255, 255, 255, .12);
+  --body: 'Inter Variable', Inter, 'Noto Sans Devanagari Variable', 'Noto Sans Devanagari', system-ui, sans-serif;
+  --brand: 'Noto Serif', Georgia, serif;
+}

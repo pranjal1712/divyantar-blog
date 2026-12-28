@@ -1,0 +1,36 @@
+{
+  "name": "divyantar-blog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pictures": "node scripts/pictures.mjs",
+    "dev": "astro dev",
+    "build": "astro build",
+    "start": "node server.cjs",
+    "app": "astro build && node scripts/make-app.mjs"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6",
+    "@google-cloud/firestore": "^9.4.1"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@astrojs/node": "^11.2.2",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/noto-sans-devanagari": "^6.0.0",
+    "@fontsource/noto-serif": "^6.0.1",
+    "astro": "^7.5.3",
+    "marked": "^18.4.4",
+    "yaml": "^2.9.1"
+  },
+  "main": "server.cjs",
+  "files": [
+    "server.cjs",
+    "index.d.ts",
+    "built"
+  ],
+  "types": "index.d.ts"
+}

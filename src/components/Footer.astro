@@ -1,0 +1,21 @@
+---
+// Same footer as divyantar.com. Every link goes to the main web app.
+import Logo from './Logo.astro';
+import { LINKS, T, url, type Lang } from '../config';
+const { lang } = Astro.props as { lang: Lang };
+const t = T[lang], m = (p: string) => LINKS.home + p;
+const top = [['about', 'About'], ['pricing', 'Pricing'], ['sample', 'Sample answer'], ['guides', 'Timing Guides'], ['rashi', '12 Rashis'], ['terms', 'Terms'], ['privacy', 'Privacy'], ['refund-policy', 'Refund Policy'], ['contact', 'Contact']];
+const groups = [
+  { h: 'Timing Guides', to: 'guides', links: [['career-astrology', 'Career Astrology'], ['marriage-timing', 'Marriage Timing'], ['business-timing', 'Business Timing'], ['foreign-travel-yoga', 'Foreign Travel Yoga']] },
+  { h: 'हिन्दी (Hindi)', hi: true, links: [['hi', 'दिव्यांतर होम (Hindi)'], ['hi/career-astrology', 'करियर टाइमिंग'], ['hi/marriage-timing', 'विवाह समय'], ['hi/business-timing', 'व्यापार और धन समय'], ['hi/foreign-travel-yoga', 'विदेश यात्रा और प्रवास']] },
+  { h: 'Vedic Rashis (Zodiac)', to: 'rashi', two: true, links: [['mesh-aries', 'Mesh (Aries)'], ['vrishabha-taurus', 'Vrishabha (Taurus)'], ['mithun-gemini', 'Mithun (Gemini)'], ['karka-cancer', 'Karka (Cancer)'], ['simha-leo', 'Simha (Leo)'], ['kanya-virgo', 'Kanya (Virgo)'], ['tula-libra', 'Tula (Libra)'], ['vrishchika-scorpio', 'Vrishchika (Scorpio)'], ['dhanu-sagittarius', 'Dhanu (Sagittarius)'], ['makara-capricorn', 'Makara (Capricorn)'], ['kumbha-aquarius', 'Kumbha (Aquarius)'], ['meena-pisces', 'Meena (Pisces)']].map(([p, n]) => [`rashi/${p}`, n]) },
+];
+---
+<footer class="foot"><div class="in">
+  <div class="f1">
+    <div><a class="brand" href={url(lang)}><Logo />Divyantar</a><p>{t.tagline}</p></div>
+    <nav aria-label="Divyantar">{top.map(([p, n]) => <a href={m(p)}>{n}</a>)}<a href={LINKS.whatsapp} target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.5 0 .16 5.33.16 11.9c0 2.1.55 4.14 1.59 5.94L0 24l6.33-1.66a11.84 11.84 0 0 0 5.73 1.46h.01c6.56 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42ZM12.07 21.8h-.01a9.86 9.86 0 0 1-5.03-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.84 9.84 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.9-9.88 2.64 0 5.13 1.03 7 2.9a9.82 9.82 0 0 1 2.89 7c0 5.45-4.43 9.88-9.88 9.88Zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.25-.46-2.38-1.47-.88-.78-1.48-1.75-1.65-2.05-.17-.3-.02-.46.13-.6.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.21 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.42.25-.69.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35Z"/></svg>WhatsApp</a></nav>
+  </div>
+  <div class="f2">{groups.map((g) => <div class:list={{ two: g.two }}>{g.to ? <a class="fh" href={m(g.to)}>{g.h}</a> : <span class="fh">{g.h}</span>}<ul lang={g.hi ? 'hi' : undefined}>{g.links.map(([p, n]) => <li><a href={m(p)}>{n}</a></li>)}</ul></div>)}</div>
+  <div class="f3"><span>© {new Date().getFullYear()} Divyantar · Operated by JAASN Technologies Pvt. Ltd.</span><span>{t.legal}</span></div>
+</div></footer>

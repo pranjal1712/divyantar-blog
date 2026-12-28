@@ -1,0 +1,8 @@
+---
+// Post and category picture. The browser takes the size it needs; a tiny blurred copy shows until the picture arrives.
+import { picture } from '../lib';
+interface Props { name: string; sizes?: string; eager?: boolean; first?: boolean; alt?: string }
+const { name, sizes = '280px', eager = false, first = false, alt = '' } = Astro.props;
+const p = await picture(name);
+---
+<img class="art" sizes={sizes} srcset={[320, 560, 800, 1200].map((w) => `${p.src(`${w}.webp`)} ${w}w`).join(', ')} src={p.src('560.webp')} width="1200" height="900" alt={alt} loading={eager ? 'eager' : 'lazy'} fetchpriority={first ? 'high' : undefined} decoding="sync" style={p.blur ? `background-image:url(${p.blur})` : undefined} />
