@@ -28,10 +28,10 @@ module.exports = function blog(req, res, next) {
 };
 
 if (require.main === module) {
-  const port = process.env.PORT || 4400, own = !process.env.BLOG_KEY; // without a key: only for this computer
+  const port = process.env.PORT || 4400, own = !process.env.BLOG_KEY && !process.env.HOST && !process.env.K_SERVICE && !process.env.GAE_SERVICE; // without a key: only for this computer. On a server the panel then stays shut
   if (own) process.env.BLOG_KEY = 'only-on-this-computer';
   require('node:http').createServer((req, res) => {
     if (!req.url.startsWith('/blog')) { res.writeHead(302, { Location: '/blog/' }); return res.end(); }
     module.exports(req, res, (e) => { if (e) console.error(e); res.writeHead(e ? 500 : 404); res.end(e ? 'Error' : 'Not found'); });
-  }).listen(port, own ? 'localhost' : undefined, () => console.log(`Blog:  http://localhost:${port}/blog/\nPanel: http://localhost:${port}/blog/admin/${own ? '#only-on-this-computer' : ''}`));
+  }).listen(port, process.env.HOST || (own ? 'localhost' : undefined), () => console.log(`Blog:  http://localhost:${port}/blog/\nPanel: http://localhost:${port}/blog/admin/${own ? '#only-on-this-computer' : ''}`));
 }

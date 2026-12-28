@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "pictures": "node scripts/pictures.mjs",
-    "dev": "astro dev",
+    "dev": "node scripts/dev.mjs",
     "build": "astro build",
     "start": "node server.cjs",
     "app": "astro build && node scripts/make-app.mjs"

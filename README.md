@@ -42,6 +42,10 @@ Works with an Express server on Node 22 or later, for example a full-stack app m
 
 > The folder `blog/` holds a finished blog as an Express handler. Do not change, reformat or rebuild anything inside `blog/`. Add the dependency `"divyantar-blog": "file:blog"` to package.json. In the server file add `import blog from 'divyantar-blog'` and `app.use('/blog', blog)` above express.json(), the Vite middleware and the catch-all route. Keep `--packages=external` if the server is bundled. Add a "Blog" link to `/blog/` in the menu and the footer; it must be a normal link with a full page load, not a client-side route. Change nothing else.
 
+## Try it alone, for example in Google AI Studio
+
+`npm install`, then `npm run dev`: http://localhost:3000/blog/. For the panel, set `BLOG_KEY` and open `/blog/admin/#` with the key right after it, in a tab of its own (it does not open inside a preview frame). Blogs written here are only for trying it out and can disappear. `npm run build` and `npm start` run the finished version. The real blog belongs inside the main site, as described above.
+
 ## Good to know
 
 - **Share**: next to each live blog in the panel. It gives the text for Substack, Quora and Reddit, ready to copy. People post it by hand, because these sites have no official way to post by program for this use.
