@@ -1,0 +1,398 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, .dusk, .dusk *));
+
+:root {
+  color-scheme: dark;
+  --bg: #0E1030;
+  --bg-deep: #0B0C28;
+  --ink: #FBF5E6;
+  --mut: #B9BBDD;
+  --mut2: #D4D5EE;
+  --gold: #F2A93B;
+  --gold-light: #F7B84F;
+  --good-ink: #6FE3A5;
+  --serif: 'Noto Serif', Georgia, serif;
+  --sans: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #0E1030;
+  color: #FBF5E6;
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Public Website — Typography & Composited-Only Motion (transform & opacity only) */
+.dv-public-site {
+  --public-sans: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+}
+
+.dv-public-site h1,
+.dv-public-site h2,
+.dv-public-site h3 {
+  font-family: var(--public-sans);
+}
+
+.dv-public-site .dv-serif {
+  font-family: var(--serif);
+}
+
+.dv-data-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+@keyframes dvWheelSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes dvLineReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(-8px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes dvPeakPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes dvPhoneFloat {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -7px, 0); }
+}
+
+@keyframes dvChipFloat {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -4px, 0); }
+}
+
+@keyframes dvDashPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+
+@keyframes dvOrbitDriftA {
+  0% { transform: rotate(0deg) translateX(48%) rotate(0deg); }
+  100% { transform: rotate(360deg) translateX(48%) rotate(-360deg); }
+}
+
+@keyframes dvOrbitDriftB {
+  0% { transform: rotate(140deg) translateX(46%) rotate(-140deg); }
+  100% { transform: rotate(500deg) translateX(46%) rotate(-500deg); }
+}
+
+@keyframes dvOrbitDriftC {
+  0% { transform: rotate(260deg) translateX(49%) rotate(-260deg); }
+  100% { transform: rotate(620deg) translateX(49%) rotate(-620deg); }
+}
+
+.dv-wheel-spin {
+  animation: dvWheelSpin 240s linear infinite;
+  transform-origin: 280px 280px;
+  will-change: transform;
+}
+
+.dv-line-draw {
+  animation: dvLineReveal 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.dv-peak-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dvPeakPulse 2.4s ease-out infinite;
+}
+
+.dv-phone-float {
+  animation: dvPhoneFloat 6.5s ease-in-out infinite;
+}
+
+.dv-chip-float-a {
+  animation: dvChipFloat 5.2s ease-in-out infinite;
+}
+
+.dv-chip-float-b {
+  animation: dvChipFloat 6.1s ease-in-out 0.7s infinite;
+}
+
+.dv-chip-float-c {
+  animation: dvChipFloat 5.7s ease-in-out 1.3s infinite;
+}
+
+.dv-dash-flow {
+  stroke-dasharray: 4 4;
+  animation: dvDashPulse 2.4s ease-in-out infinite;
+}
+
+.dv-orbit-a {
+  animation: dvOrbitDriftA 28s linear infinite;
+}
+
+.dv-orbit-b {
+  animation: dvOrbitDriftB 38s linear infinite;
+}
+
+.dv-orbit-c {
+  animation: dvOrbitDriftC 52s linear infinite;
+}
+
+.dv-card-lift {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dv-card-lift:hover {
+  transform: translate3d(0, -3px, 0);
+}
+
+.dv-reveal {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+  transition: opacity 580ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 580ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.dv-reveal.dv-reveal-tilt {
+  transform: perspective(960px) rotateX(3.5deg) translate3d(0, 18px, 0);
+  transform-origin: center top;
+}
+
+.dv-reveal.dv-revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.dv-reveal.dv-reveal-tilt.dv-revealed {
+  transform: perspective(960px) rotateX(0deg) translate3d(0, 0, 0);
+}
+
+.dv-pillar-orbit {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dvWheelSpin 16s linear infinite;
+}
+
+.dv-pillar-orbit-rev {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dvWheelSpin 22s linear infinite reverse;
+}
+
+@keyframes dvLiveCaretBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.dv-live-caret {
+  animation: dvLiveCaretBlink 900ms steps(2, start) infinite;
+}
+
+.dv-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.dv-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Pause CSS/SVG animations cleanly when element is off-screen, slow connection, or tab hidden */
+.dv-anim-paused,
+.dv-anim-paused *,
+.dv-anim-paused::after,
+.dv-anim-paused *::after {
+  animation-play-state: paused !important;
+}
+
+/* 10s radial astrolabe / radar sweep */
+.dv-radar-sweep {
+  transform-origin: 280px 280px;
+  animation: dvWheelSpin 10s linear infinite;
+}
+
+/* Realistic-speed planet orbit dots (Moon fastest -> Saturn slowest) */
+.dv-orbit-planet {
+  transform-origin: 280px 280px;
+  animation: dvWheelSpin var(--dv-orbit-dur, 40s) linear infinite;
+}
+
+/* Composited gold corner brackets reveal around live sample card */
+@keyframes dvBracketReveal {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.dv-bracket-draw path {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dvBracketReveal 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Vertical scan line sweeping left -> right across live timing chart */
+@keyframes dvChartScanSweep {
+  0% {
+    transform: translate3d(0px, 0, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.95;
+  }
+  88% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(440px, 0, 0);
+    opacity: 0;
+  }
+}
+
+.dv-chart-scan {
+  animation: dvChartScanSweep 1.15s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes dvBestBandPulse {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+.dv-best-band-pulse {
+  animation: dvBestBandPulse 2.8s ease-in-out infinite;
+}
+
+/* Composited constellation connector reveal between the 3 "different" tiles */
+@keyframes dvConstellationReveal {
+  from {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.dv-revealed .dv-constellation-line {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: dvConstellationReveal 760ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both;
+}
+
+/* Primary button slow light sheen every ~6s + subtle lift on press */
+@keyframes dvBtnSheenSweep {
+  0%, 74% {
+    transform: translate3d(-140%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  78% {
+    opacity: 0.55;
+  }
+  96% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.dv-btn-sheen {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.dv-btn-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 44%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.52) 50%,
+    transparent 100%
+  );
+  transform: translate3d(-140%, 0, 0) skewX(-22deg);
+  animation: dvBtnSheenSweep 6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.dv-btn-sheen:active {
+  transform: translate3d(0, -1px, 0) scale(0.99);
+}
+
+.dv-chip-glow:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-wheel-spin,
+  .dv-line-draw,
+  .dv-peak-ring,
+  .dv-phone-float,
+  .dv-chip-float-a,
+  .dv-chip-float-b,
+  .dv-chip-float-c,
+  .dv-dash-flow,
+  .dv-orbit-a,
+  .dv-orbit-b,
+  .dv-orbit-c,
+  .dv-pillar-orbit,
+  .dv-pillar-orbit-rev,
+  .dv-radar-sweep,
+  .dv-orbit-planet,
+  .dv-bracket-draw path,
+  .dv-chart-scan,
+  .dv-best-band-pulse,
+  .dv-revealed .dv-constellation-line,
+  .dv-btn-sheen::after,
+  .dv-live-caret {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .dv-btn-sheen::after {
+    display: none !important;
+  }
+
+  .dv-card-lift:hover {
+    transform: none !important;
+  }
+
+  .dv-reveal,
+  .dv-reveal.dv-reveal-tilt,
+  .dv-reveal.dv-reveal-tilt.dv-revealed {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

@@ -1,1 +1,6 @@
-{ "name": "Divyantar blog", "description": "The Divyantar blog with its posting panel. Edit src/, not built/.", "requestFramePermissions": [] }
+{
+  "name": "Divtara Astro",
+  "description": "Clear guidance for your next step. Astrology, expert-designed plans and a real guide, in one place.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,8 +1,0 @@
----
-import Base from '../layouts/Base.astro';
-import { url } from '../config';
-Astro.response.status = 404;
----
-<Base lang="en" title="Page not found | Divyantar" description="This page does not exist." noindex>
-  <section class="ask"><div class="in"><div><h1>We could not find that page</h1><p>The link may be old. All our posts are on the blog home.</p></div><a class="btn" href={url('en')}>Go to the blog</a></div></section>
-</Base>

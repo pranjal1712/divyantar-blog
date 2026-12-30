@@ -1,7 +1,0 @@
----
-import Article from '../components/Article.astro';
-import { postFor } from '../lib';
-const post = await postFor('en', Astro.params.slug);
-if (!post) return new Response(null, { status: 404 });
----
-<Article post={post} lang="en" />

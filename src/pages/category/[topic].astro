@@ -1,7 +1,0 @@
----
-import Category from '../../components/Category.astro';
-import { hasTopic } from '../../lib';
-const topic = Astro.params.topic!;
-if (!(await hasTopic('en', topic))) return new Response(null, { status: 404 });
----
-<Category lang="en" topic={topic} />

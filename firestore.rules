@@ -1,0 +1,1779 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        ('phone_number' in request.auth.token && request.auth.token.phone_number != null) ||
+        ('verified_phone' in request.auth.token && request.auth.token.verified_phone != null) ||
+        ('email_verified' in request.auth.token && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('role' in request.auth.token && request.auth.token.role == 'admin') ||
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        (
+          'email' in request.auth.token
+          && request.auth.token.email == 'ankit.iitv@gmail.com'
+          && 'email_verified' in request.auth.token
+          && request.auth.token.email_verified == true
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isGuide() {
+      return isSignedIn() && (
+        ('role' in request.auth.token && request.auth.token.role == 'guide') ||
+        ('guide' in request.auth.token && request.auth.token.guide == true) ||
+        exists(/databases/$(database)/documents/guides/$(request.auth.uid))
+      );
+    }
+
+    function isNumber(v) {
+      return v is int || v is float;
+    }
+
+    function isSituationKey(v) {
+      return v in ['career', 'love', 'money', 'family', 'decision', 'stuck'];
+    }
+
+    function isPillarKey(v) {
+      return v in ['dharma', 'artha', 'kama', 'moksha', 'swasthya'];
+    }
+
+    function isSeasonStrength(v) {
+      return v in ['supportive', 'steady', 'lower-energy'];
+    }
+
+    function isUserLanguage(v) {
+      return v in ['en', 'hinglish', 'hi'];
+    }
+
+    function isContentStatus(v) {
+      return v in ['DRAFT', 'ACTIVE', 'INACTIVE'];
+    }
+
+    function isPackStatus(v) {
+      return v in ['in_review', 'changes_requested', 'released'];
+    }
+
+    function isValidStepCompletions(arr) {
+      return arr is list
+        && arr.size() == 5
+        && arr[0] is bool
+        && arr[1] is bool
+        && arr[2] is bool
+        && arr[3] is bool
+        && arr[4] is bool;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidConsent(c) {
+      return c is map
+        && c.keys().hasAll(['isOver18', 'acceptedDataUse', 'policyVersion', 'acceptedAt'])
+        && c.keys().hasOnly(['isOver18', 'acceptedDataUse', 'policyVersion', 'acceptedAt'])
+        && c.isOver18 == true
+        && c.acceptedDataUse == true
+        && c.policyVersion is string && c.policyVersion.size() >= 1 && c.policyVersion.size() <= 20
+        && c.acceptedAt is timestamp;
+    }
+
+    function isUnchangedConsent(inc, ex) {
+      return inc is map
+        && ex is map
+        && inc.isOver18 == ex.isOver18
+        && inc.acceptedDataUse == ex.acceptedDataUse
+        && inc.policyVersion == ex.policyVersion
+        && inc.acceptedAt == ex.acceptedAt;
+    }
+
+    function isValidBirthPlace(bp) {
+      return bp is map
+        && bp.keys().hasAll(['city', 'state', 'country', 'lat', 'lng', 'source'])
+        && bp.keys().hasOnly(['city', 'state', 'country', 'lat', 'lng', 'timezone', 'source'])
+        && bp.city is string && bp.city.size() >= 1 && bp.city.size() <= 100
+        && bp.state is string && bp.state.size() <= 100
+        && bp.country is string && bp.country.size() >= 1 && bp.country.size() <= 60
+        && isNumber(bp.lat) && bp.lat >= -90 && bp.lat <= 90
+        && isNumber(bp.lng) && bp.lng >= -180 && bp.lng <= 180
+        && (!('timezone' in bp) || (bp.timezone is string && bp.timezone.size() >= 1 && bp.timezone.size() <= 60))
+        && bp.source in ['cities', 'google_places', 'nominatim'];
+    }
+
+    function isValidContextAnswers(arr) {
+      return arr is list
+        && arr.size() == 3
+        && isNumber(arr[0]) && arr[0] >= 0 && arr[0] <= 10
+        && isNumber(arr[1]) && arr[1] >= 0 && arr[1] <= 10
+        && isNumber(arr[2]) && arr[2] >= 0 && arr[2] <= 10;
+    }
+
+    function isValidBirthTime(bt, confidence) {
+      return (confidence == 'unknown' && bt == null)
+        || (confidence in ['exact', 'approximate'] && bt is string && bt.size() == 5 && bt.matches('^[0-2][0-9]:[0-5][0-9]$'));
+    }
+
+    function isValidIntakeAnswers(m) {
+      return m is map && m.size() <= 12;
+    }
+
+    function isValidPillarRatingsMap(m) {
+      return m is map
+        && m.keys().hasAll(['dharma', 'artha', 'kama', 'moksha', 'swasthya'])
+        && m.keys().hasOnly(['dharma', 'artha', 'kama', 'moksha', 'swasthya'])
+        && isNumber(m.dharma) && m.dharma >= 1 && m.dharma <= 5
+        && isNumber(m.artha) && m.artha >= 1 && m.artha <= 5
+        && isNumber(m.kama) && m.kama >= 1 && m.kama <= 5
+        && isNumber(m.moksha) && m.moksha >= 1 && m.moksha <= 5
+        && isNumber(m.swasthya) && m.swasthya >= 1 && m.swasthya <= 5;
+    }
+
+    function isValidIntakeByPillar(m) {
+      return m is map
+        && m.size() <= 5
+        && m.keys().hasOnly(['dharma', 'artha', 'kama', 'moksha', 'swasthya']);
+    }
+
+    function isValidCompassProfileFields(data) {
+      return (!('primaryFocus' in data) || isPillarKey(data.primaryFocus))
+        && (!('secondaryFocus' in data) || data.secondaryFocus == null || isPillarKey(data.secondaryFocus))
+        && (!('pillarRatings' in data) || isValidPillarRatingsMap(data.pillarRatings))
+        && (!('unsettledNote' in data) || (data.unsettledNote is string && data.unsettledNote.size() <= 200))
+        && (!('intakeByPillar' in data) || isValidIntakeByPillar(data.intakeByPillar))
+        && (!('contextMultiAnswers' in data) || data.contextMultiAnswers is map)
+        && (!('incomeSources' in data) || (data.incomeSources is list && data.incomeSources.size() <= 10))
+        && (!('dependents' in data) || (data.dependents is list && data.dependents.size() <= 10))
+        && (!('biggestWorries' in data) || (data.biggestWorries is list && data.biggestWorries.size() <= 10))
+        && (!('activeHomeTab' in data) || isPillarKey(data.activeHomeTab))
+        && (!('coachMarkDismissed' in data) || data.coachMarkDismissed is bool)
+        && (!('lastVisitAt' in data) || data.lastVisitAt == null || isIsoOrTimestamp(data.lastVisitAt))
+        && (!('previousVisitAt' in data) || data.previousVisitAt == null || isIsoOrTimestamp(data.previousVisitAt))
+        && (!('tabVisits' in data) || data.tabVisits is map);
+    }
+
+    function isValidProfileFields(data) {
+      return data.keys().hasAll([
+          'name', 'birthDate', 'birthTime', 'timeConfidence',
+          'birthPlace', 'situation', 'contextAnswers', 'note'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.birthDate is string && data.birthDate.size() == 10 && data.birthDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.timeConfidence in ['exact', 'approximate', 'unknown']
+        && isValidBirthTime(data.birthTime, data.timeConfidence)
+        && isValidBirthPlace(data.birthPlace)
+        && isSituationKey(data.situation)
+        && isValidContextAnswers(data.contextAnswers)
+        && data.note is string && data.note.size() <= 90
+        && (!('intakeAnswers' in data) || isValidIntakeAnswers(data.intakeAnswers))
+        && isValidCompassProfileFields(data);
+    }
+
+    function isValidOptionalProfileFields(data) {
+      return (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 60))
+        && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() == 10 && data.birthDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('timeConfidence' in data) || data.timeConfidence in ['exact', 'approximate', 'unknown'])
+        && (!('birthTime' in data) || ('timeConfidence' in data && isValidBirthTime(data.birthTime, data.timeConfidence)))
+        && (!('birthPlace' in data) || isValidBirthPlace(data.birthPlace))
+        && (!('situation' in data) || isSituationKey(data.situation))
+        && (!('contextAnswers' in data) || isValidContextAnswers(data.contextAnswers))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 90))
+        && (!('intakeAnswers' in data) || isValidIntakeAnswers(data.intakeAnswers))
+        && isValidCompassProfileFields(data);
+    }
+
+    function isValidUser(data, uid) {
+      return data.keys().hasAll(['uid', 'phone', 'consent', 'onboardingCompleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'phone', 'name', 'birthDate', 'birthTime', 'timeConfidence',
+          'birthPlace', 'situation', 'contextAnswers', 'contextMultiAnswers',
+          'incomeSources', 'dependents', 'biggestWorries',
+          'note', 'intakeAnswers', 'intakeDateMeta',
+          'primaryFocus', 'secondaryFocus', 'activeHomeTab', 'coachMarkDismissed',
+          'lastVisitAt', 'previousVisitAt', 'tabVisits',
+          'pillarRatings', 'unsettledNote', 'intakeByPillar', 'helpIntent',
+          'language', 'cohort', 'testerSince', 'consent', 'onboardingCompleted', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid
+        && data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 20 && data.phone.matches('^\\+[0-9]{7,19}$')
+        && (!('language' in data) || isUserLanguage(data.language))
+        && (!('cohort' in data) || (data.cohort is string && data.cohort.size() >= 1 && data.cohort.size() <= 30))
+        && (!('testerSince' in data) || data.testerSince is timestamp)
+        && isValidConsent(data.consent)
+        && data.onboardingCompleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (
+          (data.onboardingCompleted == true && isValidProfileFields(data))
+          || (data.onboardingCompleted == false && isValidOptionalProfileFields(data))
+        );
+    }
+
+    function isValidConsentLog(data, uid) {
+      return data.keys().hasAll(['uid', 'isOver18', 'acceptedDataUse', 'policyVersion', 'acceptedAt'])
+        && data.keys().hasOnly(['uid', 'isOver18', 'acceptedDataUse', 'policyVersion', 'acceptedAt'])
+        && data.uid is string && data.uid == uid
+        && data.isOver18 == true
+        && data.acceptedDataUse == true
+        && data.policyVersion is string && data.policyVersion.size() >= 1 && data.policyVersion.size() <= 20
+        && data.acceptedAt is timestamp;
+    }
+
+    function isValidUserSubRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'createdAt', 'updatedAt', 'status'])
+        && data.uid is string && data.uid == uid
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && (!('status' in data) || (data.status is string && data.status.size() >= 1 && data.status.size() <= 40));
+    }
+
+    function isValidCity(data) {
+      return data.keys().hasAll(['name', 'searchName', 'state', 'country', 'lat', 'lng'])
+        && data.keys().hasOnly(['name', 'searchName', 'state', 'country', 'lat', 'lng'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.searchName is string && data.searchName.size() >= 1 && data.searchName.size() <= 80
+        && data.state is string && data.state.size() >= 1 && data.state.size() <= 80
+        && data.country is string && data.country.size() >= 1 && data.country.size() <= 40
+        && isNumber(data.lat) && data.lat >= -90 && data.lat <= 90
+        && isNumber(data.lng) && data.lng >= -180 && data.lng <= 180;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['uid', 'situation', 'userStatus', 'fit', 'comment', 'fitLine', 'summaryHeadline', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'situation', 'userStatus', 'fit', 'comment', 'fitLine', 'summaryHeadline', 'createdAt'])
+        && data.uid is string && isValidId(data.uid)
+        && isSituationKey(data.situation)
+        && data.userStatus is string && data.userStatus.size() <= 80
+        && data.fit in ['yes', 'no']
+        && data.comment is string && data.comment.size() <= 400
+        && data.fitLine is string && data.fitLine.size() <= 400
+        && data.summaryHeadline is string && data.summaryHeadline.size() <= 180
+        && data.createdAt is timestamp;
+    }
+
+    function isReportFeedbackSection(v) {
+      return v in [
+        'chart_in_brief',
+        'what_is_happening',
+        'option_1',
+        'option_2',
+        'option_3',
+        'seven_day_plan'
+      ];
+    }
+
+    function isReportFeedbackRating(v) {
+      return v in ['accurate', 'partly', 'not_really'];
+    }
+
+    function isValidReportFeedback(data) {
+      return data.keys().hasAll(['uid', 'packId', 'section', 'rating', 'comment', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'packId', 'section', 'rating', 'comment', 'createdAt'])
+        && data.uid is string && isValidId(data.uid)
+        && data.packId is string && data.packId.size() >= 1 && data.packId.size() <= 128
+        && isReportFeedbackSection(data.section)
+        && isReportFeedbackRating(data.rating)
+        && data.comment is string && data.comment.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Content Store Validation Blueprints ----
+    function isValidBaseContent(data, docId) {
+      return data.id is string && data.id == docId
+        && isContentStatus(data.status)
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
+    }
+
+    function isValidSituationDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll([
+          'id', 'status', 'key', 'label', 'icon', 'headline_default',
+          'win', 'decision_question', 'call_note', 'lean_left', 'lean_right',
+          'coach_type', 'practice', 'sort_order'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'key', 'label', 'icon', 'headline_default',
+          'win', 'decision_question', 'call_note', 'lean_left', 'lean_right',
+          'coach_type', 'practice', 'sort_order'
+        ])
+        && isSituationKey(data.key)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
+        && data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 30
+        && data.headline_default is string && data.headline_default.size() >= 1 && data.headline_default.size() <= 140
+        && data.win is string && data.win.size() >= 1 && data.win.size() <= 140
+        && data.decision_question is string && data.decision_question.size() >= 1 && data.decision_question.size() <= 180
+        && data.call_note is string && data.call_note.size() >= 1 && data.call_note.size() <= 200
+        && data.lean_left is string && data.lean_left.size() >= 1 && data.lean_left.size() <= 40
+        && data.lean_right is string && data.lean_right.size() >= 1 && data.lean_right.size() <= 40
+        && data.coach_type is string && data.coach_type.size() >= 1 && data.coach_type.size() <= 60
+        && data.practice is string && data.practice.size() >= 1 && data.practice.size() <= 140
+        && data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 100;
+    }
+
+    function isValidContextQuestionDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'situation', 'question_index', 'label', 'options', 'default_option'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'situation', 'question_index', 'label', 'options', 'default_option'])
+        && isSituationKey(data.situation)
+        && data.question_index is int && data.question_index >= 0 && data.question_index <= 5
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 100
+        && data.options is list && data.options.size() >= 2 && data.options.size() <= 8
+        && data.default_option is int && data.default_option >= 0 && data.default_option < data.options.size();
+    }
+
+    function isValidPlaybookDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll([
+          'id', 'status', 'situation', 'stage',
+          'step_1', 'due_1', 'step_2', 'due_2', 'step_3', 'due_3',
+          'coach_type', 'practice'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'situation', 'stage',
+          'step_1', 'due_1', 'step_2', 'due_2', 'step_3', 'due_3',
+          'coach_type', 'practice'
+        ])
+        && isSituationKey(data.situation)
+        && data.stage is string && data.stage.size() >= 1 && data.stage.size() <= 80
+        && data.step_1 is string && data.step_1.size() >= 1 && data.step_1.size() <= 180
+        && data.due_1 is string && data.due_1.size() >= 1 && data.due_1.size() <= 40
+        && data.step_2 is string && data.step_2.size() >= 1 && data.step_2.size() <= 180
+        && data.due_2 is string && data.due_2.size() >= 1 && data.due_2.size() <= 40
+        && data.step_3 is string && data.step_3.size() >= 1 && data.step_3.size() <= 180
+        && data.due_3 is string && data.due_3.size() >= 1 && data.due_3.size() <= 40
+        && data.coach_type is string && data.coach_type.size() >= 1 && data.coach_type.size() <= 60
+        && data.practice is string && data.practice.size() >= 1 && data.practice.size() <= 160;
+    }
+
+    function isValidDailyNoteDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll([
+          'id', 'status', 'situation', 'line', 'insight',
+          'action', 'low_energy_action', 'good_hour_label'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'situation', 'line', 'insight',
+          'action', 'low_energy_action', 'good_hour_label', 'hour_window'
+        ])
+        && isSituationKey(data.situation)
+        && data.line is string && data.line.size() >= 1 && data.line.size() <= 140
+        && data.insight is string && data.insight.size() >= 1 && data.insight.size() <= 320
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 200
+        && data.low_energy_action is string && data.low_energy_action.size() >= 1 && data.low_energy_action.size() <= 200
+        && data.good_hour_label is string && data.good_hour_label.size() >= 1 && data.good_hour_label.size() <= 120
+        && (!('hour_window' in data) || (data.hour_window is string && data.hour_window.size() <= 40));
+    }
+
+    function isValidRatingsRuleDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'area', 'transit_condition', 'rating', 'line'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'area', 'transit_condition', 'rating', 'line', 'range'])
+        && data.area in ['career', 'love', 'money', 'energy']
+        && data.transit_condition is string && data.transit_condition.size() >= 1 && data.transit_condition.size() <= 80
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.line is string && data.line.size() >= 1 && data.line.size() <= 140
+        && (!('range' in data) || data.range in ['today', 'week', 'month']);
+    }
+
+    function isValidTarotDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'card', 'reflection'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'card', 'reflection', 'arcana', 'number'])
+        && data.card is string && data.card.size() >= 1 && data.card.size() <= 60
+        && data.reflection is string && data.reflection.size() >= 1 && data.reflection.size() <= 200
+        && (!('arcana' in data) || data.arcana in ['major', 'wands', 'cups', 'swords', 'pentacles'])
+        && (!('number' in data) || (data.number is int && data.number >= 0 && data.number <= 78));
+    }
+
+    function isValidAskChipDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'situation', 'question', 'sort_order'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'situation', 'question', 'sort_order'])
+        && isSituationKey(data.situation)
+        && data.question is string && data.question.size() >= 1 && data.question.size() <= 140
+        && data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 100;
+    }
+
+    function isValidFitLineDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'situation', 'user_status', 'line'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'situation', 'user_status', 'sub_status', 'line'])
+        && isSituationKey(data.situation)
+        && data.user_status is string && data.user_status.size() >= 1 && data.user_status.size() <= 80
+        && (!('sub_status' in data) || (data.sub_status is string && data.sub_status.size() <= 80))
+        && data.line is string && data.line.size() >= 1 && data.line.size() <= 360;
+    }
+
+    function isWaTrigger(v) {
+      return v in [
+        'plan_released', 'call_scheduled', 'call_reminder',
+        'next_step_saved', 'checkin_day_7', 'checkin_day_30'
+      ];
+    }
+
+    function isAskBankTopic(v) {
+      return v in [
+        'career', 'marriage_love', 'blocks', 'timing', 'money',
+        'study', 'family_children', 'move', 'health_general'
+      ];
+    }
+
+    function isAskBankAgeBand(v) {
+      return v in ['18-24', '25-34', '35-44', '45+', 'all'];
+    }
+
+    function isValidAskBankDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll([
+          'id', 'status', 'text_en', 'text_hinglish', 'text_hi',
+          'situation', 'topic', 'ageBand', 'weight'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'text_en', 'text_hinglish', 'text_hi',
+          'situation', 'topic', 'ageBand', 'weight', 'user_stage'
+        ])
+        && data.text_en is string && data.text_en.size() >= 1 && data.text_en.size() <= 180
+        && data.text_hinglish is string && data.text_hinglish.size() >= 1 && data.text_hinglish.size() <= 180
+        && data.text_hi is string && data.text_hi.size() >= 1 && data.text_hi.size() <= 180
+        && (isSituationKey(data.situation) || data.situation == 'all')
+        && isAskBankTopic(data.topic)
+        && isAskBankAgeBand(data.ageBand)
+        && data.weight is int && data.weight >= 1 && data.weight <= 100
+        && (!('user_stage' in data) || (data.user_stage is string && data.user_stage.size() <= 60));
+    }
+
+    function isValidWaTemplateDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'trigger', 'label', 'body'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'trigger', 'label', 'body', 'body_hinglish', 'body_hi'])
+        && isWaTrigger(data.trigger)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 600
+        && (!('body_hinglish' in data) || (data.body_hinglish is string && data.body_hinglish.size() <= 600))
+        && (!('body_hi' in data) || (data.body_hi is string && data.body_hi.size() <= 600));
+    }
+
+    function isValidIntakeQuestionDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'situation', 'field_key', 'label', 'input_type', 'sort_order'])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'situation', 'field_key', 'label',
+          'input_type', 'placeholder', 'options', 'sort_order'
+        ])
+        && (isSituationKey(data.situation) || data.situation == 'all')
+        && data.field_key is string && data.field_key.size() >= 1 && data.field_key.size() <= 40
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 160
+        && data.input_type in ['text', 'chips']
+        && (!('placeholder' in data) || (data.placeholder is string && data.placeholder.size() <= 140))
+        && (!('options' in data) || (data.options is list && data.options.size() <= 10))
+        && data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 100;
+    }
+
+    function isValidGuideVoiceDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll(['id', 'status', 'section', 'title', 'body', 'sort_order'])
+        && data.keys().hasOnly(['id', 'status', 'updatedAt', 'section', 'title', 'body', 'sort_order'])
+        && data.section is string && data.section.size() >= 1 && data.section.size() <= 60
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2400
+        && data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 100;
+    }
+
+    function isGuideExampleTopic(v) {
+      return v in ['career', 'money', 'relationship', 'family', 'study', 'move'];
+    }
+
+    function isValidGuideExampleDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll([
+          'id', 'status', 'topic', 'title', 'user_context', 'chart_timing_note', 'example_output'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'topic', 'title', 'user_context',
+          'chart_timing_note', 'example_output', 'source_pack_id'
+        ])
+        && isGuideExampleTopic(data.topic)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.user_context is string && data.user_context.size() >= 1 && data.user_context.size() <= 600
+        && data.chart_timing_note is string && data.chart_timing_note.size() >= 1 && data.chart_timing_note.size() <= 400
+        && data.example_output is string && data.example_output.size() >= 1 && data.example_output.size() <= 3000
+        && (!('source_pack_id' in data) || (data.source_pack_id is string && data.source_pack_id.size() <= 128));
+    }
+
+    function isIsoOrTimestamp(v) {
+      return v is timestamp || (v is string && v.size() >= 10 && v.size() <= 40);
+    }
+
+    function isValidFcmToken(data, uid, tokenId) {
+      return data.keys().hasAll(['id', 'uid', 'token', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'token', 'userAgent', 'language', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == tokenId
+        && data.uid is string && data.uid == uid
+        && data.token is string && data.token.size() >= 20 && data.token.size() <= 512
+        && (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 180))
+        && (!('language' in data) || isUserLanguage(data.language))
+        && isIsoOrTimestamp(data.createdAt)
+        && isIsoOrTimestamp(data.updatedAt);
+    }
+
+    function isCallLanguage(v) {
+      return v in ['English', 'Hindi', 'Hinglish', 'Marathi'];
+    }
+
+    function isCallStatus(v) {
+      return v in ['requested', 'confirming', 'scheduled', 'completed', 'cancelled'];
+    }
+
+    function isAllowedCallStatusTransition(from, to) {
+      return (from == 'requested' && to in ['confirming', 'scheduled', 'cancelled'])
+        || (from == 'confirming' && to in ['scheduled', 'cancelled'])
+        || (from == 'scheduled' && to in ['completed', 'cancelled'])
+        || (from == to);
+    }
+
+    function isValidCallRequestCreate(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'windows', 'language', 'question', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'packId', 'userName', 'userPhone', 'windows', 'language', 'question',
+          'status', 'scheduledAt', 'meetLink', 'guideName', 'nextStep', 'cancelReason',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == requestId
+        && data.uid is string && isValidId(data.uid)
+        && (!('packId' in data) || data.packId == null || (data.packId is string && data.packId.size() <= 128))
+        && (!('userName' in data) || (data.userName is string && data.userName.size() <= 80))
+        && (!('userPhone' in data) || (data.userPhone is string && data.userPhone.size() <= 24))
+        && data.windows is list && data.windows.size() >= 2 && data.windows.size() <= 3
+        && isCallLanguage(data.language)
+        && data.question is string && data.question.size() >= 3 && data.question.size() <= 300
+        && data.status == 'requested'
+        && (!('scheduledAt' in data) || data.scheduledAt == null)
+        && (!('meetLink' in data) || data.meetLink == null)
+        && (!('guideName' in data) || data.guideName == null)
+        && (!('nextStep' in data) || data.nextStep == null)
+        && (!('cancelReason' in data) || data.cancelReason == null)
+        && isIsoOrTimestamp(data.createdAt)
+        && isIsoOrTimestamp(data.updatedAt);
+    }
+
+    function isValidCallRequestUpdate(inc, ex) {
+      return isCallStatus(inc.status)
+        && isAllowedCallStatusTransition(ex.status, inc.status)
+        && inc.diff(ex).affectedKeys().hasOnly([
+          'status', 'scheduledAt', 'meetLink', 'guideName', 'nextStep', 'cancelReason', 'updatedAt'
+        ])
+        && (!('scheduledAt' in inc) || inc.scheduledAt == null || isIsoOrTimestamp(inc.scheduledAt))
+        && (!('meetLink' in inc) || inc.meetLink == null || (inc.meetLink is string && inc.meetLink.size() <= 300 && inc.meetLink.matches('^https://.+')) )
+        && (!('guideName' in inc) || inc.guideName == null || (inc.guideName is string && inc.guideName.size() >= 1 && inc.guideName.size() <= 80))
+        && (!('nextStep' in inc) || inc.nextStep == null || (inc.nextStep is string && inc.nextStep.size() >= 1 && inc.nextStep.size() <= 500))
+        && (!('cancelReason' in inc) || inc.cancelReason == null || (inc.cancelReason is string && inc.cancelReason.size() <= 200))
+        && (inc.status != 'scheduled' || (inc.scheduledAt != null && inc.meetLink != null && inc.guideName != null))
+        && (inc.status != 'completed' || (inc.nextStep != null && inc.nextStep is string && inc.nextStep.size() >= 3))
+        && isIsoOrTimestamp(inc.updatedAt);
+    }
+
+    function isValidWaQueueItem(data, queueId) {
+      return data.keys().hasAll([
+          'id', 'dedupeKey', 'trigger', 'uid', 'refId', 'messageText', 'waMeUrl', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'dedupeKey', 'trigger', 'uid', 'refId', 'recipientName', 'recipientPhone',
+          'normalizedPhone', 'messageText', 'waMeUrl', 'status',
+          'sentAt', 'sentBy', 'skippedAt', 'skippedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == queueId
+        && data.dedupeKey is string && data.dedupeKey.size() >= 1 && data.dedupeKey.size() <= 160
+        && isWaTrigger(data.trigger)
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.refId is string && data.refId.size() >= 1 && data.refId.size() <= 128
+        && (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() <= 80))
+        && (!('recipientPhone' in data) || (data.recipientPhone is string && data.recipientPhone.size() <= 24))
+        && (!('normalizedPhone' in data) || (data.normalizedPhone is string && data.normalizedPhone.size() <= 20))
+        && data.messageText is string && data.messageText.size() >= 1 && data.messageText.size() <= 800
+        && data.waMeUrl is string && data.waMeUrl.size() >= 1 && data.waMeUrl.size() <= 1200
+        && data.status in ['pending', 'sent', 'skipped']
+        && (!('sentAt' in data) || data.sentAt == null || isIsoOrTimestamp(data.sentAt))
+        && (!('sentBy' in data) || data.sentBy == null || (data.sentBy is string && data.sentBy.size() <= 128))
+        && (!('skippedAt' in data) || data.skippedAt == null || isIsoOrTimestamp(data.skippedAt))
+        && (!('skippedBy' in data) || data.skippedBy == null || (data.skippedBy is string && data.skippedBy.size() <= 128))
+        && isIsoOrTimestamp(data.createdAt)
+        && isIsoOrTimestamp(data.updatedAt);
+    }
+
+    function isValidGuideNote(data, uid) {
+      return data.keys().hasAll(['uid', 'note', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'note', 'updatedBy', 'updatedAt'])
+        && data.uid is string && data.uid == uid
+        && data.note is string && data.note.size() <= 2000
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 120
+        && isIsoOrTimestamp(data.updatedAt);
+    }
+
+    function isValidRefundRequest(data, requestId) {
+      return data.keys().hasAll(['id', 'uid', 'reason', 'status', 'recordedBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'orderId', 'reason', 'status', 'recordedBy', 'createdAt'])
+        && data.id is string && data.id == requestId
+        && data.uid is string && isValidId(data.uid)
+        && (!('orderId' in data) || data.orderId == null || (data.orderId is string && data.orderId.size() <= 120))
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 400
+        && data.status == 'requested'
+        && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 120
+        && isIsoOrTimestamp(data.createdAt);
+    }
+
+    function isValidGuideEdit(data, editId) {
+      return data.keys().hasAll([
+          'id', 'packId', 'uid', 'situation', 'section', 'before', 'after', 'editedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'packId', 'uid', 'situation', 'section', 'before', 'after', 'editedBy', 'createdAt'
+        ])
+        && data.id is string && data.id == editId
+        && data.packId is string && data.packId.size() >= 1 && data.packId.size() <= 128
+        && data.uid is string && isValidId(data.uid)
+        && isSituationKey(data.situation)
+        && data.section is string && data.section.size() >= 1 && data.section.size() <= 60
+        && data.before is string && data.before.size() <= 2000
+        && data.after is string && data.after.size() <= 2000
+        && data.editedBy is string && data.editedBy.size() >= 1 && data.editedBy.size() <= 128
+        && isIsoOrTimestamp(data.createdAt);
+    }
+
+    function isValidTrainingExample(data, exampleId) {
+      return data.keys().hasAll([
+          'id', 'packId', 'uid', 'situation', 'chartFactIds', 'intakeAnswers',
+          'finalText', 'writerModel', 'ratings', 'outcome', 'qualityScore',
+          'guideEditsCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'packId', 'uid', 'situation', 'chartFactIds', 'intakeAnswers',
+          'finalText', 'writerModel', 'ratings', 'outcome', 'qualityScore',
+          'guideEditsCount', 'promotedExampleId', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == exampleId
+        && data.packId is string && data.packId.size() >= 1 && data.packId.size() <= 128
+        && data.uid is string && isValidId(data.uid)
+        && isSituationKey(data.situation)
+        && data.chartFactIds is list && data.chartFactIds.size() <= 60
+        && data.intakeAnswers is map && data.intakeAnswers.size() <= 12
+        && data.finalText is string && data.finalText.size() >= 1 && data.finalText.size() <= 6000
+        && data.writerModel is string && data.writerModel.size() >= 1 && data.writerModel.size() <= 80
+        && data.ratings is map
+        && data.outcome is map
+        && isNumber(data.qualityScore)
+        && data.guideEditsCount is int && data.guideEditsCount >= 0
+        && (!('promotedExampleId' in data) || data.promotedExampleId == null || (data.promotedExampleId is string && data.promotedExampleId.size() <= 128))
+        && isIsoOrTimestamp(data.createdAt)
+        && isIsoOrTimestamp(data.updatedAt);
+    }
+
+    function isValidAskChipClick(data, clickId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'chipId', 'chipText', 'topic', 'situation',
+          'ageBand', 'language', 'dateIst', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'chipId', 'chipText', 'topic', 'situation',
+          'ageBand', 'language', 'dateIst', 'createdAt'
+        ])
+        && data.id is string && data.id == clickId
+        && data.uid is string && isValidId(data.uid)
+        && data.chipId is string && data.chipId.size() >= 1 && data.chipId.size() <= 80
+        && data.chipText is string && data.chipText.size() >= 1 && data.chipText.size() <= 200
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 40
+        && (isSituationKey(data.situation) || data.situation == 'all')
+        && data.ageBand is string && data.ageBand.size() >= 1 && data.ageBand.size() <= 20
+        && isUserLanguage(data.language)
+        && data.dateIst is string && data.dateIst.size() == 10 && data.dateIst.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isIsoOrTimestamp(data.createdAt);
+    }
+
+    function isValidAiPricingDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll([
+          'id', 'status', 'model', 'label', 'input_inr_per_1m', 'output_inr_per_1m'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'model', 'label', 'input_inr_per_1m', 'output_inr_per_1m'
+        ])
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 80
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 100
+        && isNumber(data.input_inr_per_1m) && data.input_inr_per_1m >= 0 && data.input_inr_per_1m <= 50000
+        && isNumber(data.output_inr_per_1m) && data.output_inr_per_1m >= 0 && data.output_inr_per_1m <= 100000;
+    }
+
+    function isValidExitSurvey(data, surveyId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'nps', 'decisionUsefulness', 'mostAccurate', 'whatFeltOff', 'whatsMissing', 'triggerReason', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'nps', 'decisionUsefulness', 'wouldPay499', 'mostAccurate', 'whatFeltOff', 'whatsMissing', 'triggerReason', 'createdAt'
+        ])
+        && data.id is string && data.id == surveyId
+        && data.uid is string && isValidId(data.uid)
+        && data.nps is int && data.nps >= 0 && data.nps <= 10
+        && data.decisionUsefulness is int && data.decisionUsefulness >= 1 && data.decisionUsefulness <= 5
+        && (!('wouldPay499' in data) || data.wouldPay499 in ['yes', 'maybe', 'no'])
+        && data.mostAccurate is string && data.mostAccurate.size() <= 500
+        && data.whatFeltOff is string && data.whatFeltOff.size() <= 500
+        && data.whatsMissing is string && data.whatsMissing.size() <= 500
+        && data.triggerReason in ['day_3', 'five_asks', 'manual']
+        && isIsoOrTimestamp(data.createdAt);
+    }
+
+    function isValidPillarDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll([
+          'id', 'status', 'key', 'name_en', 'name_hinglish', 'name_hi',
+          'subtitle_en', 'subtitle_hinglish', 'subtitle_hi',
+          'description_en', 'description_hinglish', 'description_hi',
+          'icon', 'color', 'accentBg', 'sort_order'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'key', 'name_en', 'name_hinglish', 'name_hi',
+          'subtitle_en', 'subtitle_hinglish', 'subtitle_hi',
+          'description_en', 'description_hinglish', 'description_hi',
+          'icon', 'color', 'accentBg', 'isFoundation', 'sort_order'
+        ])
+        && isPillarKey(data.key)
+        && data.name_en is string && data.name_en.size() >= 1 && data.name_en.size() <= 60
+        && data.name_hinglish is string && data.name_hinglish.size() >= 1 && data.name_hinglish.size() <= 60
+        && data.name_hi is string && data.name_hi.size() >= 1 && data.name_hi.size() <= 60
+        && data.subtitle_en is string && data.subtitle_en.size() >= 1 && data.subtitle_en.size() <= 120
+        && data.subtitle_hinglish is string && data.subtitle_hinglish.size() >= 1 && data.subtitle_hinglish.size() <= 120
+        && data.subtitle_hi is string && data.subtitle_hi.size() >= 1 && data.subtitle_hi.size() <= 120
+        && data.description_en is string && data.description_en.size() >= 1 && data.description_en.size() <= 300
+        && data.description_hinglish is string && data.description_hinglish.size() >= 1 && data.description_hinglish.size() <= 300
+        && data.description_hi is string && data.description_hi.size() >= 1 && data.description_hi.size() <= 300
+        && data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 40
+        && data.color is string && data.color.size() >= 3 && data.color.size() <= 30
+        && data.accentBg is string && data.accentBg.size() >= 3 && data.accentBg.size() <= 40
+        && (!('isFoundation' in data) || data.isFoundation is bool)
+        && data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 20;
+    }
+
+    function isValidSupportShelfDoc(data, docId) {
+      return isValidBaseContent(data, docId)
+        && data.keys().hasAll([
+          'id', 'status', 'pillar', 'window_strength',
+          'title_en', 'title_hinglish', 'title_hi',
+          'description_en', 'description_hinglish', 'description_hi',
+          'format', 'duration', 'url', 'cta_label', 'why_template', 'sort_order'
+        ])
+        && data.keys().hasOnly([
+          'id', 'status', 'updatedAt', 'pillar', 'window_strength',
+          'title_en', 'title_hinglish', 'title_hi',
+          'description_en', 'description_hinglish', 'description_hi',
+          'format', 'duration', 'url', 'cta_label', 'why_template', 'sort_order'
+        ])
+        && isPillarKey(data.pillar)
+        && (isSeasonStrength(data.window_strength) || data.window_strength == 'all')
+        && data.title_en is string && data.title_en.size() >= 1 && data.title_en.size() <= 120
+        && data.title_hinglish is string && data.title_hinglish.size() >= 1 && data.title_hinglish.size() <= 120
+        && data.title_hi is string && data.title_hi.size() >= 1 && data.title_hi.size() <= 120
+        && data.description_en is string && data.description_en.size() >= 1 && data.description_en.size() <= 300
+        && data.description_hinglish is string && data.description_hinglish.size() >= 1 && data.description_hinglish.size() <= 300
+        && data.description_hi is string && data.description_hi.size() >= 1 && data.description_hi.size() <= 300
+        && data.format is string && data.format.size() >= 1 && data.format.size() <= 60
+        && data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 40
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 300
+        && (data.url.matches('^https://.+') || data.url.matches('^/.+'))
+        && data.cta_label is string && data.cta_label.size() >= 1 && data.cta_label.size() <= 60
+        && data.why_template is string && data.why_template.size() >= 1 && data.why_template.size() <= 240
+        && data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 100;
+    }
+
+    function isValidPillarRatingRecord(data, ratingId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'ratings', 'unsettledNote', 'primaryFocus', 'secondaryFocus', 'source', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'ratings', 'unsettledNote', 'primaryFocus', 'secondaryFocus', 'source', 'createdAt'
+        ])
+        && data.id is string && data.id == ratingId
+        && data.uid is string && isValidId(data.uid)
+        && isValidPillarRatingsMap(data.ratings)
+        && data.unsettledNote is string && data.unsettledNote.size() <= 200
+        && isPillarKey(data.primaryFocus)
+        && (data.secondaryFocus == null || isPillarKey(data.secondaryFocus))
+        && data.source in ['onboarding', 'rerate', 'checkin', 'focus_switch']
+        && isIsoOrTimestamp(data.createdAt);
+    }
+
+    function isValidFocusChangeRecord(data, changeId) {
+      return data.keys().hasAll(['id', 'uid', 'fromPillar', 'toPillar', 'secondaryPillar', 'reason', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'uid', 'fromPillar', 'toPillar', 'secondaryPillar', 'reason', 'contextAnswers', 'packId', 'createdAt'
+        ])
+        && data.id is string && data.id == changeId
+        && data.uid is string && isValidId(data.uid)
+        && (data.fromPillar == null || isPillarKey(data.fromPillar))
+        && isPillarKey(data.toPillar)
+        && (data.secondaryPillar == null || isPillarKey(data.secondaryPillar))
+        && data.reason is string && data.reason.size() <= 240
+        && (!('contextAnswers' in data) || isValidContextAnswers(data.contextAnswers))
+        && (!('packId' in data) || data.packId == null || (data.packId is string && data.packId.size() <= 128))
+        && isIsoOrTimestamp(data.createdAt);
+    }
+
+    function isValidWeeklyCheckIn(data, checkInId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'weekKey', 'dateIst', 'energy', 'sleep', 'stress', 'mood', 'pillarRatings', 'note', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'weekKey', 'dateIst', 'energy', 'sleep', 'stress', 'mood',
+          'focusAreaRating', 'whatMovedChips', 'planWeekNumber', 'onTime',
+          'pillarRatings', 'note', 'createdAt'
+        ])
+        && data.id is string && data.id == checkInId
+        && data.uid is string && isValidId(data.uid)
+        && data.weekKey is string && data.weekKey.size() >= 6 && data.weekKey.size() <= 12
+        && data.dateIst is string && data.dateIst.size() == 10
+        && isNumber(data.energy) && data.energy >= 1 && data.energy <= 5
+        && isNumber(data.sleep) && data.sleep >= 1 && data.sleep <= 5
+        && isNumber(data.stress) && data.stress >= 1 && data.stress <= 5
+        && isNumber(data.mood) && data.mood >= 1 && data.mood <= 5
+        && (!('focusAreaRating' in data) || (isNumber(data.focusAreaRating) && data.focusAreaRating >= 1 && data.focusAreaRating <= 5))
+        && (!('whatMovedChips' in data) || (data.whatMovedChips is list && data.whatMovedChips.size() <= 6))
+        && (!('planWeekNumber' in data) || data.planWeekNumber == null || (data.planWeekNumber is int && data.planWeekNumber >= 1 && data.planWeekNumber <= 12))
+        && (!('onTime' in data) || data.onTime is bool)
+        && isValidPillarRatingsMap(data.pillarRatings)
+        && data.note is string && data.note.size() <= 240
+        && isIsoOrTimestamp(data.createdAt);
+    }
+
+    function isDishaEventType(v) {
+      return v in [
+        'weekly_checkin',
+        'window_action_done',
+        'track_record_logged',
+        'focus_switched_mindfully',
+        'streak_skip_used',
+        'weekly_recap_shared'
+      ];
+    }
+
+    function isValidDishaEvent(data, eventId) {
+      return data.keys().hasAll(['id', 'uid', 'type', 'points', 'weekKey', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'type', 'points', 'weekKey', 'pillar', 'windowId', 'label', 'createdAt'])
+        && data.id is string && data.id == eventId
+        && data.uid is string && isValidId(data.uid)
+        && isDishaEventType(data.type)
+        && data.points is int && data.points >= 0 && data.points <= 50
+        && data.weekKey is string && data.weekKey.size() >= 6 && data.weekKey.size() <= 12
+        && (!('pillar' in data) || isPillarKey(data.pillar))
+        && (!('windowId' in data) || (data.windowId is string && data.windowId.size() <= 80))
+        && (!('label' in data) || (data.label is string && data.label.size() <= 140))
+        && isIsoOrTimestamp(data.createdAt);
+    }
+
+    function isValidTrackRecord(data, entryId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'windowId', 'pillar', 'windowTitle', 'windowDateRange', 'confidence', 'outcome', 'note', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'windowId', 'pillar', 'windowTitle', 'windowDateRange', 'confidence', 'outcome', 'note', 'createdAt'
+        ])
+        && data.id is string && data.id == entryId
+        && data.uid is string && isValidId(data.uid)
+        && data.windowId is string && data.windowId.size() >= 1 && data.windowId.size() <= 80
+        && isPillarKey(data.pillar)
+        && data.windowTitle is string && data.windowTitle.size() >= 1 && data.windowTitle.size() <= 140
+        && data.windowDateRange is string && data.windowDateRange.size() >= 1 && data.windowDateRange.size() <= 80
+        && data.confidence in ['High', 'Medium', 'Low']
+        && data.outcome in ['happened', 'partly', 'didnt']
+        && data.note is string && data.note.size() <= 240
+        && isIsoOrTimestamp(data.createdAt);
+    }
+
+    function isValidNotificationPrefs(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'dailyNote', 'weeklyCheckIn', 'guideCallUpdates', 'windowOpeningAlerts',
+          'quietHoursStartIst', 'quietHoursEndIst', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'dailyNote', 'weeklyCheckIn', 'guideCallUpdates', 'windowOpeningAlerts',
+          'trackRecordFollowUp', 'checkInDayOfWeek',
+          'quietHoursStartIst', 'quietHoursEndIst', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid
+        && data.dailyNote is bool
+        && data.weeklyCheckIn is bool
+        && data.guideCallUpdates is bool
+        && data.windowOpeningAlerts is bool
+        && (!('trackRecordFollowUp' in data) || data.trackRecordFollowUp is bool)
+        && (!('checkInDayOfWeek' in data) || (data.checkInDayOfWeek is int && data.checkInDayOfWeek >= 0 && data.checkInDayOfWeek <= 6))
+        && data.quietHoursStartIst == '21:00'
+        && data.quietHoursEndIst == '08:00'
+        && isIsoOrTimestamp(data.updatedAt);
+    }
+
+    // ---- /users/{uid} (Owner-only single-doc get for client profile reads; list & cross-user reads denied) ----
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidUser(incoming(), uid)
+        && (
+          !('phone_number' in request.auth.token)
+          || request.auth.token.phone_number == null
+          || incoming().phone == request.auth.token.phone_number
+        )
+        && (
+          !('verified_phone' in request.auth.token)
+          || request.auth.token.verified_phone == null
+          || incoming().phone == request.auth.token.verified_phone
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!('testerSince' in incoming()) || incoming().testerSince == request.time)
+        && incoming().consent.acceptedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidUser(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && isUnchangedConsent(incoming().consent, existing().consent)
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(uid)
+            && incoming().phone == existing().phone
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'birthDate', 'birthTime', 'timeConfidence',
+              'birthPlace', 'situation', 'contextAnswers', 'note', 'intakeAnswers',
+              'primaryFocus', 'secondaryFocus', 'pillarRatings', 'unsettledNote', 'intakeByPillar',
+              'language', 'onboardingCompleted', 'updatedAt'
+            ])
+          )
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+
+      // Append-only DPDP consent log (deletable on Delete my data)
+      match /consentLogs/{logId} {
+        allow get: if isValidId(uid) && isValidId(logId) && (isOwner(uid) || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isAdmin()) && resource.data.uid == uid;
+        allow create: if isValidId(uid)
+          && isValidId(logId)
+          && isOwner(uid)
+          && isValidConsentLog(incoming(), uid)
+          && incoming().acceptedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(uid));
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(logId) && (isOwner(uid) || isAdmin());
+      }
+
+      // Owner-scoped subcollections (cleaned up on Delete my data)
+      match /dailyNotes/{noteId} {
+        allow get: if isValidId(uid) && isValidId(noteId) && (isOwner(uid) || isGuide() || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin()) && resource.data.uid == uid;
+        allow create: if isValidId(uid)
+          && isValidId(noteId)
+          && isOwner(uid)
+          && isValidUserSubRecord(incoming(), uid)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(uid));
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(noteId) && (isOwner(uid) || isAdmin());
+      }
+
+      match /plans/{planId} {
+        allow get: if isValidId(uid) && isValidId(planId) && (isOwner(uid) || isGuide() || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin()) && resource.data.uid == uid;
+        allow create: if isValidId(uid)
+          && isValidId(planId)
+          && (isOwner(uid) || isGuide() || isAdmin())
+          && isValidUserSubRecord(incoming(), uid)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(uid));
+        allow update: if isValidId(uid)
+          && isValidId(planId)
+          && isValidUserSubRecord(incoming(), uid)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isGuide()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(uid) && isValidId(planId) && (isOwner(uid) || isAdmin());
+      }
+
+      match /asks/{askId} {
+        allow get: if isValidId(uid) && isValidId(askId) && isOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid) && resource.data.uid == uid;
+        allow create, update, delete: if false;
+      }
+
+      // Owner-only FCM push registration tokens
+      match /fcmTokens/{tokenId} {
+        allow get: if isValidId(uid) && isValidId(tokenId) && isOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid) && resource.data.uid == uid;
+        allow create: if isValidId(uid)
+          && isValidId(tokenId)
+          && isOwner(uid)
+          && isValidFcmToken(incoming(), uid, tokenId);
+        allow update: if isValidId(uid)
+          && isValidId(tokenId)
+          && isOwner(uid)
+          && isValidFcmToken(incoming(), uid, tokenId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(uid) && isValidId(tokenId) && (isOwner(uid) || isAdmin());
+      }
+
+      // v2 Build B: Parivaar family member charts (direct client reads denied; server Admin SDK mediates access)
+      match /members/{memberId} {
+        allow get, list: if false;
+        allow create, update: if false;
+        allow delete: if isValidId(uid) && isValidId(memberId) && (isOwner(uid) || isAdmin());
+      }
+
+      // v2 Build B: Lazy-cached Daily/Monthly/Yearly reports & reminder prefs (owner read/delete; server Admin SDK writes)
+      match /reports/{docId} {
+        allow get: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isGuide() || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+        allow create, update: if false;
+        allow delete: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isAdmin());
+      }
+
+      // v2 Build B: Daily evening check-in responses (owner read/delete; server Admin SDK writes)
+      match /dailyCheckins/{dateIst} {
+        allow get: if isValidId(uid) && isValidId(dateIst) && (isOwner(uid) || isGuide() || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+        allow create, update: if false;
+        allow delete: if isValidId(uid) && isValidId(dateIst) && (isOwner(uid) || isAdmin());
+      }
+
+      // v2 Build B: Home "Aapke kadam" step progress (owner read/delete; server Admin SDK writes)
+      match /stepProgress/{docId} {
+        allow get: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isGuide() || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+        allow create, update: if false;
+        allow delete: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isAdmin());
+      }
+
+      // v2 Build B: Plans, packs, and pooled question credits (owner read; Admin SDK writes only)
+      match /planState/{docId} {
+        allow get: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isGuide() || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+        allow create, update, delete: if false;
+      }
+    }
+
+    // ---- /cities/{cityId} ----
+    match /cities/{cityId} {
+      allow get: if isValidId(cityId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 20;
+      allow create: if isValidId(cityId) && isAdmin() && isValidCity(incoming());
+      allow update: if isValidId(cityId)
+        && isValidCity(incoming())
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'searchName', 'state', 'country', 'lat', 'lng']);
+      allow delete: if isValidId(cityId) && isAdmin();
+    }
+
+    // ---- /charts/{uid} (Owner read only; server writes via Admin SDK) ----
+    match /charts/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // ---- /summaries/{uid} (Owner read only; server writes via Admin SDK) ----
+    match /summaries/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // ---- /feedback/{feedbackId} ("Does this fit your life?" responses) ----
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create: if isValidId(feedbackId)
+        && isOwner(incoming().uid)
+        && isValidFeedback(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(feedbackId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /reportFeedback/{feedbackId} (Reality-testing section ratings: owner create, guide/admin read) ----
+    match /reportFeedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create: if isValidId(feedbackId)
+        && isOwner(incoming().uid)
+        && isValidReportFeedback(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(feedbackId) && isAdmin();
+    }
+
+    // ---- Content Store Collections (Public read for signed-in users; writes admin only) ----
+    match /situations/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidSituationDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /context_questions/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidContextQuestionDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /playbooks/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidPlaybookDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /daily_notes/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidDailyNoteDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /ratings_rules/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidRatingsRuleDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /tarot/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidTarotDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /ask_chips/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidAskChipDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /fit_lines/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidFitLineDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /intake_questions/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidIntakeQuestionDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /guide_voice/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidGuideVoiceDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /guide_examples/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidGuideExampleDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /ask_bank/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidAskBankDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /ai_pricing/{docId} {
+      allow get: if isValidId(docId) && (isGuide() || isAdmin());
+      allow list: if (isGuide() || isAdmin()) && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidAiPricingDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /pillars/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidPillarDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /support_shelf/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list: if isSignedIn() && request.query.limit is int && request.query.limit <= 100;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidSupportShelfDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // ---- /orders/{orderId} (Owner/guide/admin read; server writes via Admin SDK) ----
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 50)
+        || isGuide()
+        || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /entitlements/{uid} (Owner/guide/admin read; server writes via Admin SDK) ----
+    match /entitlements/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // ---- /packs/{packId} (Owner reads own & ticks steps on released pack; guide/server writes status) ----
+    match /packs/{packId} {
+      allow get: if isValidId(packId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 20)
+        || isGuide()
+        || isAdmin();
+      allow create, delete: if false;
+
+      allow update: if isValidId(packId)
+        && incoming().uid == existing().uid
+        && incoming().orderId == existing().orderId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isOwner(existing().uid)
+            && existing().status == 'released'
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['stepCompletions', 'updatedAt'])
+            && isValidStepCompletions(incoming().stepCompletions)
+            && incoming().updatedAt == request.time
+          )
+          || (
+            (isGuide() || isAdmin())
+            && isPackStatus(incoming().status)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'plan', 'status', 'guideNotes', 'reviewFeedback',
+              'safetyFlags', 'releasedBy', 'releasedAt', 'checkInDate', 'updatedAt'
+            ])
+            && incoming().plan is map
+            && (!('guideNotes' in incoming()) || (incoming().guideNotes is string && incoming().guideNotes.size() <= 600))
+            && (!('reviewFeedback' in incoming()) || incoming().reviewFeedback == null || (incoming().reviewFeedback is string && incoming().reviewFeedback.size() <= 400))
+            && (!('releasedBy' in incoming()) || incoming().releasedBy == null || (incoming().releasedBy is string && incoming().releasedBy.size() <= 128))
+            && (!('releasedAt' in incoming()) || incoming().releasedAt == null || (incoming().releasedAt is string && incoming().releasedAt.size() <= 40) || incoming().releasedAt is timestamp)
+            && (!('checkInDate' in incoming()) || incoming().checkInDate == null || (incoming().checkInDate is string && incoming().checkInDate.size() == 10))
+            && (incoming().status != 'released' || (incoming().releasedBy != null && incoming().releasedAt != null && incoming().checkInDate != null))
+            && (incoming().updatedAt == request.time || (incoming().updatedAt is string && incoming().updatedAt.size() <= 40))
+          )
+        );
+    }
+
+    // ---- /callRequests/{requestId} (Owner/guide/admin read; Admin SDK writes only) ----
+    match /callRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 20)
+        || isGuide()
+        || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /waQueue/{queueId} (Guide/Admin only manual WhatsApp ops queue) ----
+    match /waQueue/{queueId} {
+      allow get: if isValidId(queueId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update: if isValidId(queueId)
+        && (isGuide() || isAdmin())
+        && isValidWaQueueItem(incoming(), queueId);
+      allow delete: if isValidId(queueId) && isAdmin();
+    }
+
+    // ---- /waTemplates/{docId} (Guide/Admin only editable WhatsApp templates) ----
+    match /waTemplates/{docId} {
+      allow get: if isValidId(docId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update: if isValidId(docId)
+        && (isGuide() || isAdmin())
+        && isValidWaTemplateDoc(incoming(), docId);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // ---- /dailyNotes/{noteId} (Owner/guide/admin read; server writes via Admin SDK) ----
+    match /dailyNotes/{noteId} {
+      allow get: if isValidId(noteId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 60)
+        || isGuide()
+        || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /moods/{moodId} (Owner/guide/admin read; server writes via Admin SDK) ----
+    match /moods/{moodId} {
+      allow get: if isValidId(moodId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 60)
+        || isGuide()
+        || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /asks/{askId} (Direct client reads and writes denied; server API mediates access) ----
+    match /asks/{askId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // ---- /guideNotes/{uid} (Private guide/admin notes per client; end-users cannot access) ----
+    match /guideNotes/{uid} {
+      allow get: if isValidId(uid) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update: if isValidId(uid)
+        && (isGuide() || isAdmin())
+        && isValidGuideNote(incoming(), uid);
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // ---- /refundRequests/{requestId} (Guide/admin-only placeholder refund markers) ----
+    match /refundRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create: if isValidId(requestId)
+        && (isGuide() || isAdmin())
+        && isValidRefundRequest(incoming(), requestId);
+      allow update: if false;
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // ---- /guideEdits/{editId} (Guide/admin-only before/after section edit log) ----
+    match /guideEdits/{editId} {
+      allow get: if isValidId(editId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create: if isValidId(editId)
+        && (isGuide() || isAdmin())
+        && isValidGuideEdit(incoming(), editId);
+      allow update: if false;
+      allow delete: if isValidId(editId) && isAdmin();
+    }
+
+    // ---- /trainingExamples/{exampleId} (Guide/admin-only learning loop records) ----
+    match /trainingExamples/{exampleId} {
+      allow get: if isValidId(exampleId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update: if isValidId(exampleId)
+        && (isGuide() || isAdmin())
+        && isValidTrainingExample(incoming(), exampleId);
+      allow delete: if isValidId(exampleId) && isAdmin();
+    }
+
+    // ---- /askChipClicks/{clickId} (Owner create; guide/admin read; owner/admin delete) ----
+    match /askChipClicks/{clickId} {
+      allow get: if isValidId(clickId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create: if isValidId(clickId)
+        && isOwner(incoming().uid)
+        && isValidAskChipClick(incoming(), clickId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(clickId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /surveys/{surveyId} (Exit survey: owner create/read/delete; guide/admin read) ----
+    match /surveys/{surveyId} {
+      allow get: if isValidId(surveyId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create: if isValidId(surveyId)
+        && isOwner(incoming().uid)
+        && isValidExitSurvey(incoming(), surveyId);
+      allow update: if false;
+      allow delete: if isValidId(surveyId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /aiUsage/{dateIst} (Daily AI token & INR cost rollups: guide/admin read; server writes) ----
+    match /aiUsage/{dateIst} {
+      allow get: if isValidId(dateIst) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /insightReports/{reportId} (Anonymised Gemini Flash-Lite theme summaries: guide/admin read; server writes) ----
+    match /insightReports/{reportId} {
+      allow get: if isValidId(reportId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /analyticsEvents/{eventId} (Zero-PII funnel events: guide/admin read; server writes) ----
+    match /analyticsEvents/{eventId} {
+      allow get: if isValidId(eventId) && (isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /pillarRatings/{ratingId} (Life Compass 5-pillar rating history: owner create/read/delete; guide/admin read) ----
+    match /pillarRatings/{ratingId} {
+      allow get: if isValidId(ratingId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 50)
+        || isGuide()
+        || isAdmin();
+      allow create: if isValidId(ratingId)
+        && isOwner(incoming().uid)
+        && isValidPillarRatingRecord(incoming(), ratingId);
+      allow update: if false;
+      allow delete: if isValidId(ratingId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /focusChanges/{changeId} (Life Compass focus switch audit log: owner create/read/delete; guide/admin read) ----
+    match /focusChanges/{changeId} {
+      allow get: if isValidId(changeId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 50)
+        || isGuide()
+        || isAdmin();
+      allow create: if isValidId(changeId)
+        && isOwner(incoming().uid)
+        && isValidFocusChangeRecord(incoming(), changeId);
+      allow update: if false;
+      allow delete: if isValidId(changeId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /checkIns/{checkInId} (Weekly wellness & pillar check-ins: owner create/read/delete; guide/admin read) ----
+    match /checkIns/{checkInId} {
+      allow get: if isValidId(checkInId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 50)
+        || isGuide()
+        || isAdmin();
+      allow create: if isValidId(checkInId)
+        && isOwner(incoming().uid)
+        && isValidWeeklyCheckIn(incoming(), checkInId);
+      allow update: if false;
+      allow delete: if isValidId(checkInId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /personalContext/{uid} (Server-maintained personal context: owner/guide/admin read; server writes only) ----
+    match /personalContext/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // ---- /dishaEvents/{eventId} (Apni Disha calm engagement log: owner create/read/delete; guide/admin read) ----
+    match /dishaEvents/{eventId} {
+      allow get: if isValidId(eventId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 100)
+        || isGuide()
+        || isAdmin();
+      allow create: if isValidId(eventId)
+        && isOwner(incoming().uid)
+        && isValidDishaEvent(incoming(), eventId);
+      allow update: if false;
+      allow delete: if isValidId(eventId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /trackRecords/{entryId} (Timing window outcome track record: owner CRUD; guide/admin read) ----
+    match /trackRecords/{entryId} {
+      allow get: if isValidId(entryId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 100)
+        || isGuide()
+        || isAdmin();
+      allow create: if isValidId(entryId)
+        && isOwner(incoming().uid)
+        && isValidTrackRecord(incoming(), entryId);
+      allow update: if isValidId(entryId)
+        && isOwner(existing().uid)
+        && isValidTrackRecord(incoming(), entryId)
+        && incoming().uid == existing().uid
+        && incoming().id == existing().id
+        && incoming().windowId == existing().windowId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['outcome', 'note']);
+      allow delete: if isValidId(entryId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /trackRecord/{entryId} (Phase 2 synced timing window outcome track record: owner CRUD; guide/admin read) ----
+    match /trackRecord/{entryId} {
+      allow get: if isValidId(entryId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 100)
+        || isGuide()
+        || isAdmin();
+      allow create: if isValidId(entryId)
+        && isOwner(incoming().uid)
+        && isValidTrackRecord(incoming(), entryId);
+      allow update: if isValidId(entryId)
+        && isOwner(existing().uid)
+        && isValidTrackRecord(incoming(), entryId)
+        && incoming().uid == existing().uid
+        && incoming().id == existing().id
+        && incoming().windowId == existing().windowId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['outcome', 'note']);
+      allow delete: if isValidId(entryId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /plans/{planId} (90-din ki Disha & 4-week secondary plans: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /plans/{planId} {
+      allow get: if isValidId(planId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 30)
+        || isGuide()
+        || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(planId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /planWeeks/{weekId} (12-week plan rows: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /planWeeks/{weekId} {
+      allow get: if isValidId(weekId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 60)
+        || isGuide()
+        || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(weekId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /recaps/{recapId} (Weekly check-in recap cards: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /recaps/{recapId} {
+      allow get: if isValidId(recapId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 60)
+        || isGuide()
+        || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(recapId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /pushLogs/{logId} (Push-only delivery & open tracking logs: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /pushLogs/{logId} {
+      allow get: if isValidId(logId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 100)
+        || isGuide()
+        || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(logId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /notificationPrefs/{uid} (Push-only per-type reminder preferences: owner CRUD; guide/admin read) ----
+    match /notificationPrefs/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update: if isValidId(uid)
+        && isOwner(uid)
+        && isValidNotificationPrefs(incoming(), uid);
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // ---- /pricing/{docId} (Config-driven pricing placement test plans: signed-in read; admin write) ----
+    match /pricing/{docId} {
+      allow get, list: if isVerifiedUser() || isAdmin();
+      allow write: if isValidId(docId) && isAdmin();
+    }
+
+    // ---- /pricingEvents/{eventId} (Pricing placement test events: guide/admin read; server Admin SDK writes) ----
+    match /pricingEvents/{eventId} {
+      allow get, list: if isGuide() || isAdmin();
+      allow write: if false;
+    }
+
+    // ---- /pricingUnlocks/{unlockId} (Owner/guide/admin read; Admin SDK writes only) ----
+    match /pricingUnlocks/{unlockId} {
+      allow get: if isValidId(unlockId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 30)
+        || isGuide()
+        || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---- /moments/{momentId} (What's happening today moments: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /moments/{momentId} {
+      allow get: if isValidId(momentId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 60)
+        || isGuide()
+        || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(momentId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /suggestedQuestionsCache/{cacheId} (Area-scoped suggested questions cache: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /suggestedQuestionsCache/{cacheId} {
+      allow get: if isValidId(cacheId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(cacheId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /openLoops/{loopId} (Product v2 Brain Dump open loops: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /openLoops/{loopId} {
+      allow get: if isValidId(loopId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 100)
+        || isGuide()
+        || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(loopId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /dailyMoves/{moveId} (Product v2 Today's Move commitments: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /dailyMoves/{moveId} {
+      allow get: if isValidId(moveId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 60)
+        || isGuide()
+        || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(moveId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /cashRunway/{uid} (Product v2 Money Cash Runway: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /cashRunway/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // ---- /savedDecisions/{decisionId} (Product v2 Decision Journal: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /savedDecisions/{decisionId} {
+      allow get: if isValidId(decisionId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 100)
+        || isGuide()
+        || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(decisionId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /careerPipeline/{itemId} (Product v2 Career Pipeline: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /careerPipeline/{itemId} {
+      allow get: if isValidId(itemId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 100)
+        || isGuide()
+        || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(itemId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /careerLocks/{lockId} (Product v2 Career Day Ranker locked dates: owner/guide/admin read; owner/admin delete; server writes) ----
+    match /careerLocks/{lockId} {
+      allow get: if isValidId(lockId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 60)
+        || isGuide()
+        || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(lockId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    // ---- /roomMeasures/{eventId} (Product v2 Measures: admin-only read; server writes) ----
+    match /roomMeasures/{eventId} {
+      allow get, list: if isAdmin();
+      allow write: if false;
+    }
+
+    // ---- /qa_fallbacks/{fallbackId} (Ask nearest-question fallback telemetry: admin-only read; server writes) ----
+    match /qa_fallbacks/{fallbackId} {
+      allow get, list: if isAdmin();
+      allow write: if false;
+    }
+
+    // ---- /safety_events/{eventId} (Privacy-strict helpline trigger counts: {type, ts} only, admin read; server writes) ----
+    match /safety_events/{eventId} {
+      allow get, list: if isAdmin();
+      allow write: if false;
+    }
+
+    // ---- /surveySnoozes/{uid} (7-day exit survey snooze per user: owner/admin read; server writes) ----
+    match /surveySnoozes/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isGuide() || isAdmin());
+      allow list: if isGuide() || isAdmin();
+      allow create, update: if false;
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // ---- Role Registry & Console Audit (Server-only via Admin SDK; zero direct client access) ----
+    match /admins/{adminId} {
+      allow get, list, write: if false;
+    }
+
+    match /adminAudit/{auditId} {
+      allow get, list, write: if false;
+    }
+
+    match /guides/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list, write: if false;
+    }
+
+    // ---- Server-Only Security & Ops Collections (Admin SDK only; zero client access) ----
+    match /serverConfig/{docId} {
+      allow read, write: if false;
+    }
+
+    match /rateLimits/{docId} {
+      allow read, write: if false;
+    }
+
+    match /errorLogs/{docId} {
+      allow read, write: if false;
+    }
+
+    match /mail/{mailId} {
+      allow read, write: if false;
+    }
+
+    match /freeQuestionAllowance/{phoneHash} {
+      allow read, write: if false;
+    }
+
+    // ---- Razorpay Payments & Webhook Deduplication (Admin SDK writes only) ----
+    match /purchases/{purchaseId} {
+      allow get: if isValidId(purchaseId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 50)
+        || isGuide()
+        || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /subscriptions/{subscriptionId} {
+      allow get: if isValidId(subscriptionId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.uid == request.auth.uid && request.query.limit is int && request.query.limit <= 30)
+        || isGuide()
+        || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /webhookEvents/{eventId} {
+      allow read, write: if false;
+    }
+  }
+}
