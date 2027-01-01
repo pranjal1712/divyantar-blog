@@ -19,7 +19,7 @@ import type {
   BlogPicture,
 } from '../../src/types/blog.ts';
 import {blogMarkdownToHtml} from './markdown.ts';
-import {getBlogPosts, type BlogPost} from './posts.ts';
+import {LANGS, getBlogPosts, getPostsVersion, type BlogPost} from './posts.ts';
 import {ALT, GUIDES, TITLES, catSeo, metaOf, titleOf} from './seoText.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -32,7 +32,6 @@ const CSS_HREF = `${BLOG_ASSETS}/blog.css?v=${createHash('sha256')
   .slice(0, 10)}`;
 
 const TOPICS = Object.keys(CATS) as Topic[];
-const LANGS: Lang[] = ['en', 'hi'];
 const TOPIC_ART: Record<Topic, string> = {
   relationships: 'match',
   money: 'biz',
@@ -57,6 +56,9 @@ const formatDate = (d: Date, lang: Lang, month: 'long' | 'short'): string =>
     timeZone,
   });
 const isoDay = (d: Date): string => d.toLocaleDateString('en-CA', {timeZone});
+
+export const hasPicture = (name: string): boolean => Object.hasOwn(BLUR, name);
+export const pictureList = () => Object.keys(BLUR).map((name) => ({name, shows: ALT[name]?.en ?? name}));
 
 const picture = (name: string, lang: Lang): BlogPicture => ({
   name,
@@ -315,16 +317,18 @@ function articlePage(post: BlogPost): BlogPage {
 }
 
 let pages: Map<string, BlogPage> | undefined;
+let pagesVersion = -1;
 
-/** Every blog page by its address. The posts are files, so this is made once. */
+/** Every blog page by its address. Made again when a post is added or removed. */
 export function getBlogPages(): Map<string, BlogPage> {
-  if (!pages) {
+  if (!pages || pagesVersion !== getPostsVersion()) {
     const list = LANGS.flatMap((lang) => [
       homePage(lang),
       categoryPage(lang, 'all'),
       ...groupsFor(lang).map((g) => categoryPage(lang, g.key)),
       ...getBlogPosts(lang).map(articlePage),
     ]);
+    pagesVersion = getPostsVersion();
     pages = new Map(list.map((p) => [p.path, p]));
   }
   return pages;

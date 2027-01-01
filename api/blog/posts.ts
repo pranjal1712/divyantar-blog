@@ -22,7 +22,9 @@ export interface BlogPost {
 
 const POSTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../content/blog');
 
-const countWords = (text: string): number =>
+export const LANGS: Lang[] = ['en', 'hi'];
+
+export const countWords = (text: string): number =>
   text
     .replace(/[|#*>-]/g, ' ')
     .split(/\s+/)
@@ -70,10 +72,27 @@ export function parseBlogPost(raw: string, lang: Lang, slug: string): BlogPost {
 }
 
 const kept = new Map<Lang, BlogPost[]>();
+const files = new Map<Lang, BlogPost[]>();
+let published: BlogPost[] = [];
+let version = 0;
 
-/** All posts of one language, newest first. Files are in content/blog/LANGUAGE/CATEGORY/SLUG.md; the folder is not part of the address. */
-export function getBlogPosts(lang: Lang): BlogPost[] {
-  let posts = kept.get(lang);
+/** Goes up when the posts change */
+export const getPostsVersion = (): number => version;
+
+/** Puts the posts from the database (published.ts) next to the posts that are files. */
+export function setPublishedPosts(posts: BlogPost[]): void {
+  const same = posts.length === published.length && JSON.stringify(posts) === JSON.stringify(published);
+  if (same) return;
+  published = posts;
+  kept.clear();
+  version += 1;
+}
+
+export const hasBlogFile = (slug: string): boolean => filePosts('en').some((p) => p.slug === slug);
+
+/** Files are in content/blog/LANGUAGE/CATEGORY/SLUG.md; the folder is not part of the address. */
+function filePosts(lang: Lang): BlogPost[] {
+  let posts = files.get(lang);
   if (!posts) {
     const dir = path.join(POSTS_DIR, lang);
     posts = fs
@@ -90,8 +109,19 @@ export function getBlogPosts(lang: Lang): BlogPost[] {
             }
             return post;
           })
-      )
-      .sort((a, b) => +b.date - +a.date || a.slug.localeCompare(b.slug));
+      );
+    files.set(lang, posts);
+  }
+  return posts;
+}
+
+/** All posts of one language, newest first. */
+export function getBlogPosts(lang: Lang): BlogPost[] {
+  let posts = kept.get(lang);
+  if (!posts) {
+    posts = [...filePosts(lang), ...published.filter((p) => p.lang === lang)].sort(
+      (a, b) => +b.date - +a.date || a.slug.localeCompare(b.slug)
+    );
     kept.set(lang, posts);
   }
   return posts;

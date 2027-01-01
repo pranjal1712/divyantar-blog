@@ -6,6 +6,8 @@ import path from 'path';
 import {fileURLToPath} from 'url';
 import {getAiModelConfig} from './api/ai/config.ts';
 import {getBlogPage} from './api/blog/pages.ts';
+import {loadBlogRenderer, renderBlogPage} from './api/blog/render.ts';
+import {createBlogPostsRouter, createBlogRefreshMiddleware} from './api/blog/routes.ts';
 import {getAskFreeDailyLimit} from './api/ask/service.ts';
 import {ensureBetaSessionSecretLoaded} from './api/auth/betaSessionToken.ts';
 import {
@@ -41,7 +43,6 @@ interface PrerenderManifest {
   generatedAt: string;
   routes: Record<string, string>;
   notFoundHtml: string;
-  blog?: Record<string, string>;
 }
 
 function loadPrerenderManifest(distDir: string): PrerenderManifest | null {
@@ -114,6 +115,9 @@ async function startServer() {
     process.env.NODE_ENV !== 'production' &&
     req.method === 'GET' &&
     (req.path === '/config/launchDefaults.ts' || req.path === '/config/launchDefaults');
+
+  // Blog tool (needs BLOG_API_KEY). Before the API router, because blog texts are not messages from users.
+  app.use('/api/blog-posts', createBlogPostsRouter());
 
   // API routes
   const apiRouter = createApiRouter();
@@ -264,6 +268,7 @@ export class ErrorOverlay extends HTMLElement {}
     const distDir = path.resolve(__dirname, 'dist');
     const distIndexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
     const prerenderManifest = loadPrerenderManifest(distDir);
+    await loadBlogRenderer();
 
     app.use(
       express.static(distDir, {
@@ -295,7 +300,7 @@ export class ErrorOverlay extends HTMLElement {}
       const blogPage = getBlogPage(normalized);
       if (blogPage) {
         const withSeo = injectSeoIntoHtml(distIndexHtml, normalized, baseUrl, {
-          prerenderedBodyHtml: prerenderManifest?.blog?.[normalized],
+          prerenderedBodyHtml: renderBlogPage(blogPage),
           page: blogPage.seo,
           pageData: blogPage.data,
         });
