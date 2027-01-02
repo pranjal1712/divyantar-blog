@@ -17,7 +17,11 @@ import type {RulesEvaluationResult} from '../../src/types/astroRules.ts';
 import type {FamilyDayCell, FamilyMemberRecord} from '../../src/types/v2BuildB.ts';
 import type {QuestionHorizon} from './elaborateBuilder.ts';
 import {
+  localizeHindiInlineText,
+  localizePlanetNameServer,
+  localizeSignNameServer,
   MULTILINGUAL_BANNED_GENERIC_PATTERN,
+  normalizeHindiMonthsToShortEnglish,
   normalizeLanguage,
   validateModelOutputLanguage,
 } from '../guidance/language.ts';
@@ -1056,19 +1060,25 @@ export function buildEngineOnlyFallbackAstro(
     const nextSubNote = winAfterAd ? ' (अगली अंतर्दशा शुरू होने के बाद)' : '';
     if (horizon === 'this_week' && bestDaySlot) {
       empathyLine = cleanSentence(
-        `${subjectPrefix}इस सप्ताह सबसे स्पष्ट समय ${bestDaySlot} है — ${md.lord}–${ad.lord} दशा (${adEndMonth} तक) और ${moonSign} चंद्र राशि इस स्लॉट में स्पष्ट संवाद का समर्थन करते हैं`
+        localizeHindiInlineText(
+          `${subjectPrefix}इस सप्ताह सबसे स्पष्ट समय ${bestDaySlot} है। ${md.lord}–${ad.lord} दशा (${adEndMonth} तक) और ${moonSign} चंद्र राशि इस समय स्पष्ट संवाद का समर्थन करते हैं`
+        )
       );
       timingAnswer = cleanSentence(
         `दिन के कम-स्पष्ट घंटों में जल्दबाज़ी या अधूरी बात भेजने से बचें`
       );
     } else if (fbBucket === 'health') {
       empathyLine = cleanSentence(
-        `${subjectPrefix}अभी नियमित नींद, हल्की दिनचर्या और ज़रूरत होने पर समय से चिकित्सीय जांच पर ध्यान दें — वर्तमान ${md.lord}–${ad.lord} अंतर्दशा ${adEndMonth} तक चल रही है`
+        localizeHindiInlineText(
+          `${subjectPrefix}अभी नियमित नींद, हल्की दिनचर्या और ज़रूरत होने पर समय से चिकित्सीय जांच पर ध्यान दें। वर्तमान ${md.lord}–${ad.lord} उप-दशा ${adEndMonth} तक चल रही है`
+        )
       );
       timingAnswer = cleanSentence(
-        hasExplicitGoodWindow && windowLabel
-          ? `बेहतर ऊर्जा और स्वास्थ्य लय के लिए ${windowLabel}${nextSubNote} सबसे सहायक चरण दिख रहा है`
-          : `अगले 6 महीनों में कोई विशेष मज़बूत अनुकूल चरण नहीं दिख रहा है — समय की प्रतीक्षा से अधिक नियमित दिनचर्या और समय पर चिकित्सीय देखभाल मायने रखती है`
+        localizeHindiInlineText(
+          hasExplicitGoodWindow && windowLabel
+            ? `बेहतर ऊर्जा और स्वास्थ्य लय के लिए ${windowLabel}${nextSubNote} सबसे सहायक चरण दिख रहा है`
+            : `अगले 6 महीनों में कोई विशेष मज़बूत अनुकूल चरण नहीं दिख रहा है, इसलिए समय की प्रतीक्षा से अधिक नियमित दिनचर्या और समय पर चिकित्सीय देखभाल मायने रखती है`
+        )
       );
     } else {
       const stance =
@@ -1078,28 +1088,40 @@ export function buildEngineOnlyFallbackAstro(
             ? 'अभी बड़े कदम के बजाय शांत तैयारी रखना बेहतर है'
             : 'पूरी छलांग से पहले शांत तैयारी और तुलना करना बेहतर है';
       empathyLine = cleanSentence(
-        `${subjectPrefix}${stance} — वर्तमान ${md.lord}–${ad.lord} अंतर्दशा ${adEndMonth} तक है और ${moonSign} चंद्र राशि स्थिर गति का संकेत देती है`
+        localizeHindiInlineText(
+          `${subjectPrefix}${stance}। वर्तमान ${md.lord}–${ad.lord} उप-दशा ${adEndMonth} तक है और ${moonSign} चंद्र राशि स्थिर गति का संकेत देती है`
+        )
       );
       timingAnswer = cleanSentence(
-        hasExplicitGoodWindow && windowLabel
-          ? `मुख्य कदम के लिए ${windowLabel}${nextSubNote} सबसे स्पष्ट और सहायक चरण दिख रहा है`
-          : `अगले 6 महीनों में कोई विशेष तेज़ अनुकूल चरण नहीं दिख रहा है — शांत तैयारी और नियमित अनुशासन अधिक मायने रखते हैं`
+        localizeHindiInlineText(
+          hasExplicitGoodWindow && windowLabel
+            ? `मुख्य कदम के लिए ${windowLabel}${nextSubNote} सबसे स्पष्ट और सहायक चरण दिख रहा है`
+            : `अगले 6 महीनों में कोई विशेष तेज़ अनुकूल चरण नहीं दिख रहा है, इसलिए शांत तैयारी और नियमित अनुशासन अधिक मायने रखते हैं`
+        )
       );
     }
     basedOnLine = timeUnknown
       ? cleanSentence(
-          `आधार: ${moonSign} चंद्र राशि (${moonNak}) और ${md.lord}–${ad.lord} अंतर्दशा (${adEndMonth} तक); जन्म समय न होने से यह चंद्र-आधारित अनुमान है`
+          localizeHindiInlineText(
+            `आधार: ${moonSign} चंद्र राशि (${moonNak}) और ${md.lord}–${ad.lord} उप-दशा (${adEndMonth} तक); जन्म समय न होने से यह चंद्र-आधारित अनुमान है`
+          )
         )
       : cleanSentence(
-          `आधार: ${lagnaSign} लग्न, ${moonSign} चंद्र राशि (${moonNak}) और ${md.lord}–${ad.lord} अंतर्दशा (${adEndMonth} तक)`
+          localizeHindiInlineText(
+            `आधार: ${lagnaSign} लग्न, ${moonSign} चंद्र राशि (${moonNak}) और ${md.lord}–${ad.lord} उप-दशा (${adEndMonth} तक)`
+          )
         );
     chartReading = cleanSentence(
-      timeUnknown
-        ? `${moonSign} चंद्र राशि और ${md.lord}–${ad.lord} दशा (${mdRole}) इस समय प्राथमिक दिशा तय कर रही है। सटीक भाव-विश्लेषण के लिए जन्म समय जोड़ें`
-        : `${lagnaSign} लग्न और ${moonSign} चंद्र राशि के साथ ${md.lord}–${ad.lord} दशा (${mdRole}) सक्रिय है${ruleInsight ? ` — मुख्य संकेत: ${ruleInsight}` : ''}`
+      localizeHindiInlineText(
+        timeUnknown
+          ? `${moonSign} चंद्र राशि और ${md.lord}–${ad.lord} दशा (${mdRole}) इस समय प्राथमिक दिशा तय कर रही है। सटीक भाव-विश्लेषण के लिए जन्म समय जोड़ें`
+          : `${lagnaSign} लग्न और ${moonSign} चंद्र राशि के साथ ${md.lord}–${ad.lord} दशा (${mdRole}) सक्रिय है${ruleInsight ? `, मुख्य संकेत: ${ruleInsight}` : ''}`
+      )
     );
     whyTiming = cleanSentence(
-      `${ad.lord} अंतर्दशा ${adEndMonth} तक चल रही है, और ${windowLabel}${nextSubNote} अधिक संतुलित गति देता है`
+      localizeHindiInlineText(
+        `${ad.lord} उप-दशा ${adEndMonth} तक चल रही है, और ${windowLabel}${nextSubNote} अधिक संतुलित गति देता है`
+      )
     );
     whatItMeansForYou = cleanSentence(
       fbBucket === 'health'
@@ -1363,7 +1385,7 @@ export function parseWindowDateBounds(
   label: string,
   refYear = 2026
 ): {startTs: number; endTs: number} | null {
-  const s = (label || '').replace(/–|—/g, '-').trim();
+  const s = normalizeHindiMonthsToShortEnglish(label || '').replace(/–|—/g, '-').trim();
   if (!s) return null;
 
   // Format: "Sat 19 Dec · 11:00 AM – 12:30 PM" or "19 Dec 2026" or "19 Dec"
@@ -2072,7 +2094,8 @@ function scrubPinpointedDaysFromLongFormText(
 
 export function extractMonthYearWindowsFromText(text: string): string[] {
   if (!text) return [];
-  const matches = text.match(LONG_FORM_MONTH_YEAR_WINDOW_RE) ?? [];
+  const normalized = normalizeHindiMonthsToShortEnglish(text);
+  const matches = normalized.match(LONG_FORM_MONTH_YEAR_WINDOW_RE) ?? [];
   return Array.from(new Set(matches.map((m) => m.replace(/\s+/g, ' ').trim())));
 }
 
@@ -5654,7 +5677,7 @@ export function buildV3Answer(params: BuildV3AnswerParams): AskV3Answer {
         return `${slotTxt} इस सप्ताह सबसे स्पष्ट समय है (${md.lord}–${ad.lord} दशा और ${moonSign} चंद्र का सहयोग)। सावधानी: भेजने से पहले सभी विवरण और समयसीमा दोबारा जांच लें।`;
       }
       if (lang === 'hinglish') {
-        return `${slotTxt} is hafte sabse clear slot hai, kyunki ${md.lord}–${ad.lord} period aur ${moonSign} Moon is samay clarity dete hain. Caution: bhejne se pehle key details aur dates ek baar verify kar lein.`;
+        return `${slotTxt} is hafte sabse saaf slot hai, kyunki ${md.lord}–${ad.lord} period aur ${moonSign} Moon is samay achha support dete hain. Dhyan rakhein: bhejne se pehle zaroori details aur dates ek baar check kar lein.`;
       }
       return `${slotTxt} is the clearest window this week, supported by ${posEn} ${md.lord}–${ad.lord} period and ${moonSign} Moon. Watch out: double-check attachments and expectations before hitting send.`;
     }
@@ -5854,16 +5877,23 @@ export function buildV3Answer(params: BuildV3AnswerParams): AskV3Answer {
     )
   );
 
+  const hiFixShort = (s: string): string => (lang === 'hi' ? localizeHindiInlineText(s) : s);
+
   if (shortForm) {
     return {
       version: 'v3',
       form: 'short',
       shortAnswer: {
-        lines: shortLines,
+        lines: hiFixShort(shortLines),
         confidenceChip,
       },
-      roadAhead,
-      overallReading,
+      roadAhead: roadAhead.map((p) => ({
+        ...p,
+        dateRange: hiFixShort(p.dateRange),
+        whatToDo: hiFixShort(p.whatToDo),
+        whatToWatch: hiFixShort(p.whatToWatch),
+      })),
+      overallReading: hiFixShort(overallReading),
       ...(engineFallbackUsed ? {engineFallbackUsed: true} : {}),
     };
   }
@@ -6469,18 +6499,45 @@ export function buildV3Answer(params: BuildV3AnswerParams): AskV3Answer {
     if (!cleanFollowUps.includes(cleaned)) cleanFollowUps.push(cleaned);
   }
 
+  const hiFix = (s: string): string => (lang === 'hi' ? localizeHindiInlineText(s) : s);
+
   return {
     version: 'v3',
     form: 'full',
     shortAnswer: {
-      lines: shortLines,
+      lines: hiFix(shortLines),
       confidenceChip,
     },
-    realQuestions,
-    roadAhead,
+    realQuestions: realQuestions.map((r) => ({
+      ...r,
+      question: hiFix(r.question),
+      answer: hiFix(r.answer),
+    })),
+    roadAhead: roadAhead.map((p) => ({
+      ...p,
+      dateRange: hiFix(p.dateRange),
+      whatToDo: hiFix(p.whatToDo),
+      whatToWatch: hiFix(p.whatToWatch),
+    })),
     whatChartSays: {
-      factors,
-      watchOutFactor,
+      factors: factors.map((f) => ({
+        ...f,
+        technicalLine: hiFix(f.technicalLine),
+        plainTranslation: hiFix(f.plainTranslation),
+        whyItMatters: hiFix(f.whyItMatters),
+        ...(f.whatThisMeansForYou
+          ? {whatThisMeansForYou: hiFix(f.whatThisMeansForYou)}
+          : {}),
+      })),
+      watchOutFactor: {
+        ...watchOutFactor,
+        technicalLine: hiFix(watchOutFactor.technicalLine),
+        plainTranslation: hiFix(watchOutFactor.plainTranslation),
+        whyItMatters: hiFix(watchOutFactor.whyItMatters),
+        ...(watchOutFactor.whatThisMeansForYou
+          ? {whatThisMeansForYou: hiFix(watchOutFactor.whatThisMeansForYou)}
+          : {}),
+      },
       dasha: {
         mahadasha: md.lord,
         antardasha: ad.lord,
@@ -6488,7 +6545,7 @@ export function buildV3Answer(params: BuildV3AnswerParams): AskV3Answer {
         endDate: formatDayMonthYear(ad.endDate),
         mahaStartDate: formatDayMonthYear(md.startDate),
         mahaEndDate: formatDayMonthYear(md.endDate),
-        plainMeaning: dashaPlainMeaning,
+        plainMeaning: hiFix(dashaPlainMeaning),
         nextMahadasha: nextMd
           ? {
               lord: nextMd.lord,
@@ -6504,19 +6561,31 @@ export function buildV3Answer(params: BuildV3AnswerParams): AskV3Answer {
             }
           : null,
       },
-      whatWouldChangeThisReading,
+      whatWouldChangeThisReading: hiFix(whatWouldChangeThisReading),
     },
-    practicalSteps: practicalSteps.slice(0, 3),
-    milestones,
-    howSure,
-    overallReading,
+    practicalSteps: practicalSteps.slice(0, 3).map((s) => ({
+      ...s,
+      chartReason: hiFix(s.chartReason),
+      action: hiFix(s.action),
+    })),
+    milestones: milestones.map((m) => ({
+      ...m,
+      monthLabel: hiFix(m.monthLabel),
+      check: hiFix(m.check),
+    })),
+    howSure: {
+      ...howSure,
+      whatIsApproximate: hiFix(howSure.whatIsApproximate),
+      whatAstrologyCannotDecide: hiFix(howSure.whatAstrologyCannotDecide),
+    },
+    overallReading: hiFix(overallReading),
     helpBeMorePrecise: {
       contextQuestions: buildPrecisionQuestionsForArea(bucket, lang, savedContextAnswers, {
         timeUnknown,
         isMemberTarget,
         profileName,
       }),
-      suggestedNextQuestions: cleanFollowUps.slice(0, 3),
+      suggestedNextQuestions: cleanFollowUps.slice(0, 3).map(hiFix),
     },
     ...(engineFallbackUsed ? {engineFallbackUsed: true} : {}),
   };
@@ -6565,9 +6634,16 @@ export function validateV3PersonSpecificity(
     .join(' ')
     .toLowerCase();
 
-  const personFacts = timeUnknown
-    ? [mdLord, adLord, moonSign, moonNak]
-    : [mdLord, adLord, moonSign, moonNak, lagnaSign];
+  const personFacts = [
+    mdLord,
+    adLord,
+    moonSign,
+    moonNak,
+    localizePlanetNameServer(chart.dasha.currentMahadasha.lord, 'hi'),
+    localizePlanetNameServer(chart.dasha.currentAntardasha.lord, 'hi'),
+    localizeSignNameServer(chart.planets.Moon.sign, 'hi'),
+    ...(timeUnknown ? [] : [lagnaSign, lagnaSign ? localizeSignNameServer(lagnaSign, 'hi') : '']),
+  ].map((t) => (t || '').toLowerCase());
   const hasPersonFact = personFacts.some((token) => token && sections0to3Text.includes(token));
   if (!hasPersonFact) {
     reasons.push('Missing person-specific chart fact (dasha/sign/nakshatra) in sections 0–3');
@@ -7272,8 +7348,11 @@ export function validateV3LaunchReadiness(
           .split(/[–-]/)
           .some((part) => part.trim().length >= 6 && sq.toLowerCase().includes(part.trim().toLowerCase()))
     );
+    const validatorMdLordHi = localizePlanetNameServer(validatorMdLord, 'hi');
+    const validatorAdLordHi = localizePlanetNameServer(validatorAdLord, 'hi');
+    const validatorMoonSignHi = localizeSignNameServer(validatorMoonSign, 'hi');
     const hasChartAnchor = new RegExp(
-      `\\b(?:${validatorMdLord}|${validatorAdLord}|${validatorMoonSign}|Sade\\s+Sati)\\b|साढ़े\\s+साती|${validatorMdLord}|${validatorAdLord}`,
+      `\\b(?:${validatorMdLord}|${validatorAdLord}|${validatorMoonSign}|Sade\\s+Sati)\\b|साढ़े\\s+साती|${validatorMdLord}|${validatorAdLord}|${validatorMdLordHi}|${validatorAdLordHi}|${validatorMoonSignHi}`,
       'i'
     ).test(sq);
     if (!hasWindowAnchor && !hasChartAnchor) {

@@ -1,11 +1,10 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {onAuthStateChanged, type User} from 'firebase/auth';
 import {api} from '../../lib/api';
 import {consoleAuth} from '../../lib/firebase';
-import {isPreviewDevEnvironment} from '../../lib/previewEnv';
 import type {ClarityPackRecord, PackPlanContent, PackReviewFilter} from '../../types/pack';
+import {ConsoleAuthGate, useConsoleAuth} from '../console/ConsoleAuthGate';
 
-const ADMIN_EMAIL = 'ankit.iitv@gmail.com';
+void consoleAuth;
 const STATUS_TABS: {key: PackReviewFilter; label: string}[] = [
   {key: 'in_review', label: 'In review'},
   {key: 'auto_released', label: 'Auto-released (test)'},
@@ -15,9 +14,8 @@ const STATUS_TABS: {key: PackReviewFilter; label: string}[] = [
 ];
 
 export const GuideReviewConsolePage: React.FC = () => {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [hasRole, setHasRole] = useState(false);
+  const authState = useConsoleAuth();
+  const {authReady, canAccess, isDev, getIdToken, recheckRole} = authState;
 
   const initialPackId =
     typeof window !== 'undefined'
@@ -40,46 +38,13 @@ export const GuideReviewConsolePage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [elevating, setElevating] = useState(false);
 
-  const isDev = isPreviewDevEnvironment();
-
-  const checkClaims = useCallback(async (u: User | null) => {
-    if (!u) {
-      setHasRole(false);
-      return;
-    }
-    try {
-      const tokenRes = await u.getIdTokenResult();
-      const claims = tokenRes.claims;
-      const authorized =
-        claims.role === 'admin' ||
-        claims.role === 'guide' ||
-        claims.admin === true ||
-        claims.guide === true ||
-        (u.email === ADMIN_EMAIL && u.emailVerified);
-      setHasRole(authorized);
-    } catch {
-      setHasRole(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(consoleAuth, async (u) => {
-      setUser(u);
-      await checkClaims(u);
-      setAuthReady(true);
-    });
-    return () => unsub();
-  }, [checkClaims]);
-
-  const canAccess = hasRole || isDev;
-
   const loadPacks = useCallback(
     async (filter: PackReviewFilter) => {
       if (!canAccess) return;
       setLoading(true);
       setErrorMsg(null);
       try {
-        const idToken = user ? await user.getIdToken() : null;
+        const idToken = await getIdToken();
         const res = await api.consoleListPacks(filter, idToken);
         setPacks(res.packs);
         if (res.packs.length > 0) {
@@ -95,7 +60,7 @@ export const GuideReviewConsolePage: React.FC = () => {
         setLoading(false);
       }
     },
-    [canAccess, user]
+    [canAccess, getIdToken]
   );
 
   useEffect(() => {
@@ -121,18 +86,18 @@ export const GuideReviewConsolePage: React.FC = () => {
   }, [selectedPack?.id, selectedPack?.updatedAt]);
 
   const handleGrantDevAdmin = async () => {
-    if (!user) {
-      setErrorMsg('Sign in with your test phone number on the main app first, then click here.');
+    const idToken = await getIdToken();
+    if (!idToken) {
+      setErrorMsg('Sign in with your test phone number first, then click here.');
       return;
     }
     setElevating(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = await user.getIdToken();
       const res = await api.devGrantAdmin(idToken);
-      await user.getIdToken(true);
-      await checkClaims(user);
+      await getIdToken(true);
+      await recheckRole();
       setStatusMsg(
         res.customClaimsUpdated
           ? `Granted admin custom claims to ${res.uid}.`
@@ -151,7 +116,7 @@ export const GuideReviewConsolePage: React.FC = () => {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       const res = await api.consoleSavePackEdits(
         selectedPack.id,
         {plan: draftPlan, guideNotes},
@@ -172,7 +137,7 @@ export const GuideReviewConsolePage: React.FC = () => {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       const res = await api.consoleApprovePack(
         selectedPack.id,
         {plan: draftPlan, guideNotes},
@@ -195,7 +160,7 @@ export const GuideReviewConsolePage: React.FC = () => {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       await api.consoleSendBackPack(
         selectedPack.id,
         sendBackReason || 'Needs wording adjustments before release.',
@@ -210,31 +175,15 @@ export const GuideReviewConsolePage: React.FC = () => {
     }
   };
 
-  if (!authReady) {
+  if (!authReady || !canAccess) {
     return (
-      <div className="min-h-screen bg-[#FBF7F0] text-[#1C1F4D] flex items-center justify-center p-6">
-        <p className="text-sm text-[#6B6D88]">Loading Guide Review Console…</p>
-      </div>
-    );
-  }
-
-  if (!canAccess) {
-    return (
-      <div className="min-h-screen bg-[#FBF7F0] text-[#1C1F4D] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white rounded-2xl border border-[#EAE4D7] p-6 shadow-sm">
-          <h1 className="text-xl font-semibold">Guide Review Console</h1>
-          <p className="text-sm text-[#6B6D88] mt-2 leading-relaxed">
-            This console requires a <code>guide</code> or <code>admin</code> role. Sign in with an
-            authorized account or run the admin seed script.
-          </p>
-          <a
-            href="/"
-            className="inline-block mt-4 px-4 py-2 rounded-xl bg-[#1C1F4D] text-white text-sm font-medium"
-          >
-            Back to Divyantar
-          </a>
-        </div>
-      </div>
+      <ConsoleAuthGate
+        authState={authState}
+        loadingLabel="Loading Guide Review Console…"
+        noAccessDetail="This console requires a guide, astrologer, admin, or owner role."
+      >
+        {null}
+      </ConsoleAuthGate>
     );
   }
 
@@ -246,7 +195,7 @@ export const GuideReviewConsolePage: React.FC = () => {
           <div className="text-xs uppercase tracking-wider text-[#F2A93B] font-semibold">
             Divyantar · Guide Console
           </div>
-          <h1 className="text-lg font-semibold">Clarity Pack Review Queue</h1>
+          <h1 className="text-lg font-semibold text-white">Clarity Pack Review Queue</h1>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
           {isDev && (
@@ -317,7 +266,7 @@ export const GuideReviewConsolePage: React.FC = () => {
           {/* Left Queue Panel */}
           <aside className="lg:col-span-4 space-y-3">
             {packs.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-[#EAE4D7] p-6 text-sm text-[#6B6D88]">
+              <div className="bg-white rounded-2xl border border-[#EAE4D7] p-6 text-sm text-[#53556F]">
                 No Clarity Packs in <b>{statusFilter}</b> right now.
                 <div className="mt-2 text-xs">
                   Unlock a Clarity Pack in test mode from the app to see it appear here for review.
@@ -338,7 +287,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold uppercase tracking-wide text-[#6B6D88]">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-[#53556F]">
                         {p.situationLabel} · {p.userStatus || 'General'}
                       </span>
                       <span
@@ -360,7 +309,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                     <div className="font-semibold text-sm mt-1.5 line-clamp-2">
                       {p.plan.headline}
                     </div>
-                    <div className="flex items-center justify-between mt-2 text-xs text-[#6B6D88]">
+                    <div className="flex items-center justify-between mt-2 text-xs text-[#53556F]">
                       <span>{p.product === 'clarity_pack_call' ? 'Disha Plan + Guide Call (Free)' : 'Disha Plan (Free)'}</span>
                       {p.safetyFlags.length > 0 ? (
                         <span className="text-[#9A2E20] font-semibold">
@@ -379,7 +328,7 @@ export const GuideReviewConsolePage: React.FC = () => {
           {/* Right Review & Editor Panel */}
           <main className="lg:col-span-8">
             {!selectedPack || !draftPlan ? (
-              <div className="bg-white rounded-2xl border border-[#EAE4D7] p-8 text-center text-sm text-[#6B6D88]">
+              <div className="bg-white rounded-2xl border border-[#EAE4D7] p-8 text-center text-sm text-[#53556F]">
                 Select a Clarity Pack from the queue to inspect grounded notes, check safety flags,
                 edit text, and approve or send back.
               </div>
@@ -389,7 +338,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                 <section className="bg-white rounded-2xl border border-[#EAE4D7] p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <div className="text-xs text-[#6B6D88]">
+                      <div className="text-xs text-[#53556F]">
                         Pack <code>{selectedPack.id}</code> · User <code>{selectedPack.uid}</code>
                       </div>
                       <h2 className="text-lg font-semibold mt-1">
@@ -406,7 +355,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                         ))}
                       </div>
                       {selectedPack.userNote && (
-                        <p className="text-xs text-[#6B6D88] mt-2">
+                        <p className="text-xs text-[#53556F] mt-2">
                           <b>User note:</b> {selectedPack.userNote}
                         </p>
                       )}
@@ -422,7 +371,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                           </div>
                         )}
                     </div>
-                    <div className="text-right text-xs text-[#6B6D88] space-y-1">
+                    <div className="text-right text-xs text-[#53556F] space-y-1">
                       <div>
                         Writer: <b>{selectedPack.writerProvider}</b>
                       </div>
@@ -485,7 +434,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                     <h3 className="font-semibold text-sm">
                       Grounded Astro Notes (Internal only — never shown raw to user)
                     </h3>
-                    <span className="text-xs text-[#6B6D88]">
+                    <span className="text-xs text-[#53556F]">
                       Dropped: {selectedPack.droppedNotesCount} · Retried:{' '}
                       {selectedPack.astroRetried ? 'yes' : 'no'}
                     </span>
@@ -513,11 +462,11 @@ export const GuideReviewConsolePage: React.FC = () => {
                   </div>
 
                   <div className="pt-2 border-t border-[#EFE9DB]">
-                    <div className="text-xs font-semibold text-[#6B6D88] uppercase">
+                    <div className="text-xs font-semibold text-[#53556F] uppercase">
                       Seeded Reflection Card (seed: {selectedPack.tarotCard.seed})
                     </div>
                     <div className="text-sm font-medium mt-1">{selectedPack.tarotCard.card}</div>
-                    <div className="text-xs text-[#6B6D88] mt-0.5">
+                    <div className="text-xs text-[#53556F] mt-0.5">
                       {selectedPack.tarotCard.reflection}
                     </div>
                   </div>
@@ -528,7 +477,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                   <h3 className="font-semibold text-base">Editable User-Facing Clarity Pack</h3>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#6B6D88] mb-1">
+                    <label className="block text-xs font-semibold text-[#53556F] mb-1">
                       Headline
                     </label>
                     <input
@@ -540,7 +489,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#6B6D88] mb-1">
+                    <label className="block text-xs font-semibold text-[#53556F] mb-1">
                       What is happening (3 lines, real-life facts first)
                     </label>
                     <div className="space-y-2">
@@ -565,7 +514,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#6B6D88] mb-1">
+                    <label className="block text-xs font-semibold text-[#53556F] mb-1">
                       2 · What the timing supports (one line per point)
                     </label>
                     <textarea
@@ -585,7 +534,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#6B6D88] mb-2">
+                    <label className="block text-xs font-semibold text-[#53556F] mb-2">
                       3 Options with trade-offs
                     </label>
                     <div className="space-y-3">
@@ -657,7 +606,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#6B6D88] mb-2">
+                    <label className="block text-xs font-semibold text-[#53556F] mb-2">
                       7-day plan (5 tickable steps)
                     </label>
                     <div className="space-y-2">
@@ -693,7 +642,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#6B6D88] mb-1">
+                    <label className="block text-xs font-semibold text-[#53556F] mb-1">
                       What to avoid (one per line)
                     </label>
                     <textarea
@@ -713,7 +662,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#6B6D88] mb-1">
+                    <label className="block text-xs font-semibold text-[#53556F] mb-1">
                       6 · When to talk to a guide
                     </label>
                     <textarea
@@ -727,7 +676,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#6B6D88] mb-1">
+                    <label className="block text-xs font-semibold text-[#53556F] mb-1">
                       7-day check-in question
                     </label>
                     <input
@@ -741,7 +690,7 @@ export const GuideReviewConsolePage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#6B6D88] mb-1">
+                    <label className="block text-xs font-semibold text-[#53556F] mb-1">
                       Internal guide note (not shown to user)
                     </label>
                     <textarea

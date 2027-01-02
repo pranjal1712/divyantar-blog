@@ -76,8 +76,9 @@ describe('Homepage conversion redesign & 3-step funnel', () => {
     // Headline + 1-line sub
     expect(html).toContain('Know WHEN to act, from your kundli.');
     expect(html).toContain(
-      'Your exact birth chart → the best months for career, money &amp; relationships, plus what to do. First answer free.'
+      'From your birth chart, we tell you the best months for work, marriage or money, and what'
     );
+    expect(html).toContain('First answer free.');
 
     // Embedded question input + primary CTA inside hero (not old stacked button)
     expect(html).toContain('data-testid="hero-question-input"');
@@ -116,12 +117,12 @@ describe('Homepage conversion redesign & 3-step funnel', () => {
     const html = renderToStaticMarkup(React.createElement(PublicLandingPage));
 
     expect(html).toContain('data-testid="how-different-section"');
-    expect(html).toContain('Exact months, not vague');
-    expect(html).toContain('Practical steps you can act on');
-    expect(html).toContain('No fear, no remedy upsell');
+    expect(html).toContain('Real dates, not vague hints');
+    expect(html).toContain('Concrete steps you can take');
+    expect(html).toContain('No scare stories. No gemstones to buy.');
     expect(html).toContain('data-testid="credibility-line"');
     expect(html).toContain(
-      'Guided by a 3rd-generation astrologer · built with IIT &amp; ISB professionals'
+      'Our astrologer comes from three generations of astrologers.'
     );
 
     // No testimonials, star ratings, or user counts

@@ -1,4 +1,5 @@
 import {Router} from 'express';
+import {extractRequestAttribution} from '../auth/attributionServer.ts';
 import {getDecodedTokenPhone, verifyBearerToken} from '../firebaseAdmin.ts';
 import {isTestingOpenReportEnabled} from '../orders/service.ts';
 import {
@@ -81,11 +82,17 @@ export function createOnboardingRouter(): Router {
     }
 
     try {
+      const reqAttr = extractRequestAttribution({
+        body: req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : null,
+        headers: req.headers,
+      });
       const result = await saveConsentAdmin({
         uid: decoded.uid,
         phoneFromToken: resolvedPhone,
         language: parsed.data.language,
         testingOpenReport: isTestingOpenReportEnabled(),
+        firstTouch: reqAttr.firstTouch,
+        lastTouch: reqAttr.lastTouch,
       });
       res.json(result);
     } catch (err) {
@@ -137,11 +144,17 @@ export function createOnboardingRouter(): Router {
     }
 
     try {
+      const reqAttr = extractRequestAttribution({
+        body: req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : null,
+        headers: req.headers,
+      });
       const result = await saveOnboardingIntakeAdmin({
         uid: decoded.uid,
         phoneFromToken: getDecodedTokenPhone(decoded),
         input: req.body ?? {},
         markOnboardingCompleted: true,
+        firstTouch: reqAttr.firstTouch,
+        lastTouch: reqAttr.lastTouch,
       });
 
       if (!result.ok) {

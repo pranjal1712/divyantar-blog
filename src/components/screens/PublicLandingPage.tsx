@@ -267,8 +267,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             data-testid="hero-subline"
             className="mx-auto mt-3 max-w-[540px] text-[14.5px] leading-snug text-[#D4D5EE] sm:mt-4 sm:text-[17px] sm:leading-relaxed"
           >
-            Your exact birth chart → the best months for career, money &amp; relationships, plus
-            what to do. First answer free.
+            From your birth chart, we tell you the best months for work, marriage or money, and what
+            to do next. First answer free.
           </p>
 
           {/* Hero Question Input Box (directly inside hero, static at first paint for LCP) */}
@@ -426,7 +426,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                 </svg>
               </span>
               <span className="text-[13.5px] font-medium leading-snug text-[#FBF5E6]">
-                Exact months, not vague
+                Real dates, not vague hints
               </span>
             </div>
 
@@ -447,7 +447,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                 </svg>
               </span>
               <span className="text-[13.5px] font-medium leading-snug text-[#FBF5E6]">
-                Practical steps you can act on
+                Concrete steps you can take
               </span>
             </div>
 
@@ -474,7 +474,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                 </svg>
               </span>
               <span className="text-[13.5px] font-medium leading-snug text-[#FBF5E6]">
-                No fear, no remedy upsell
+                No scare stories. No gemstones to buy.
               </span>
             </div>
             </div>
@@ -484,7 +484,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             data-testid="credibility-line"
             className="mt-4 text-center text-xs text-[#9EA2CC] sm:text-[13px]"
           >
-            Guided by a 3rd-generation astrologer · built with IIT &amp; ISB professionals
+            Our astrologer comes from three generations of astrologers. The app is built by people
+            from IIT and ISB.
           </p>
         </div>
       </section>
@@ -529,11 +530,11 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   HOW IT WORKS
                 </p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-[-0.025em] text-[#FBF5E6] sm:text-3xl">
-                  From question to clarity in seconds.
+                  Ask a question. Get your dates in under a minute.
                 </h2>
               </div>
               <p className="text-sm text-[#B9BBDD]">
-                Deterministic Vedic chart timing, turned into practical steps.
+                We run your real chart math and write out plain next steps.
               </p>
             </div>
             <div className="mt-6">
@@ -558,12 +559,12 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   Your timing dashboard, in your pocket.
                 </h2>
                 <p className="mt-3 max-w-md text-base text-[#D4D5EE]">
-                  Daily timing score, 15-day Disha, and chart Q&amp;A in one calm view.
+                  Today’s read, your next 15 days of Disha, and your saved answers in one place.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center gap-4 text-xs font-medium text-[#B9BBDD]">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-[#4FCB8A]" aria-hidden="true" />
-                    Supportive
+                    Good time
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-[#F0B44C]" aria-hidden="true" />
@@ -571,7 +572,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-[#E5484D]" aria-hidden="true" />
-                    Careful
+                    Be careful
                   </span>
                 </div>
               </div>
@@ -647,10 +648,10 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   03 · ASK ANYTHING
                 </p>
                 <h2 className="mt-3 text-3xl font-semibold leading-[1.12] tracking-[-0.025em] text-[#FBF5E6] sm:text-[2.2rem]">
-                  Ask anything. Get timed clarity.
+                  Ask anything. Get a straight answer.
                 </h2>
                 <p className="mt-3 text-sm text-[#B9BBDD]">
-                  Direct answer, 3-phase road ahead, and clear next steps.
+                  A direct answer, the next three phases, and what to do first.
                 </p>
                 <a
                   href="/sample"
@@ -668,7 +669,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
       </section>
 
       {/* ====================================================================
-       * BAND 9: 04 · DISHA — 15 DAYS
+       * BAND 9: 04 · 15-DAY DISHA
        * ==================================================================== */}
       <section className="bg-[#12163D] py-14 sm:py-20">
         <div className="mx-auto max-w-[1120px] px-4 sm:px-6">
@@ -676,13 +677,13 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
               <div className="order-1 lg:order-2 lg:col-span-4">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#F2A93B]">
-                  04 · DISHA — 15 DAYS
+                  04 · 15-DAY DISHA
                 </p>
                 <h2 className="mt-3 text-3xl font-semibold leading-[1.12] tracking-[-0.025em] text-[#FBF5E6] sm:text-[2.2rem]">
                   Your next fifteen days, mapped.
                 </h2>
                 <p className="mt-3 text-sm text-[#B9BBDD]">
-                  15-day rhythm free; expand to 90 days whenever you want more depth.
+                  15 days are free. Upgrade to 90 days if you want to plan a whole quarter.
                 </p>
               </div>
               <div className="order-2 lg:order-1 lg:col-span-8">
@@ -708,7 +709,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   Clear actions, timed to your chart.
                 </h2>
                 <p className="mt-3 text-sm text-[#B9BBDD]">
-                  Grounded next steps for each window — never vague horoscopes.
+                  Simple things to do in each window, instead of generic horoscopes.
                 </p>
               </div>
               <div className="lg:col-span-8">
@@ -731,7 +732,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   PRICING
                 </p>
                 <h2 className="mt-2 text-3xl font-semibold tracking-[-0.025em] text-[#FBF5E6] sm:text-4xl">
-                  Start free. Pay only for depth.
+                  Start free. Pay only when you need more.
                 </h2>
               </div>
             </div>
@@ -745,7 +746,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   </p>
                   <p className="mt-3 text-3xl font-semibold text-[#FBF5E6] tabular-nums">₹0</p>
                   <p className="mt-2.5 text-sm text-[#D4D5EE]">
-                    1st question free plus 15-day Disha guidance.
+                    Your first question and 15 days of Disha, free.
                   </p>
                 </div>
               </div>
@@ -764,7 +765,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                     </span>
                   </p>
                   <p className="mt-2.5 text-sm text-[#D4D5EE]">
-                    1, 3, or 10 chart questions — valid 12 months.
+                    1, 3, or 10 questions. Valid for 12 months.
                   </p>
                 </div>
               </div>
@@ -784,7 +785,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                     </span>
                   </p>
                   <p className="mt-2.5 text-sm text-[#D4D5EE]">
-                    Full 12-month personal roadmap or couple compatibility report — one-time.
+                    A full 12-month year report or a couple report. Pay once.
                   </p>
                 </div>
               </div>
@@ -886,7 +887,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               GET STARTED
             </p>
             <h2 className="mt-3 text-3xl font-semibold leading-[1.12] tracking-[-0.025em] text-[#FBF5E6] sm:text-4xl">
-              Plan your year with clarity.
+              Know when to move, and when to wait.
             </h2>
             <div className="mt-7 flex justify-center">
               <a

@@ -15,8 +15,8 @@ export const PublicSamplePage: React.FC = () => {
             Sample kundli reading: see a full answer
           </h1>
           <p className="max-w-2xl text-base leading-relaxed text-[#D4D5EE]">
-            A complete sample reading from a fictional profile — direct answer, timing phases,
-            chart factors, and practical steps.
+            Here is a full sample reading from a fictional profile: the straight answer, the timing
+            phases, what the chart shows, and what to do next.
           </p>
         </section>
 
@@ -31,14 +31,14 @@ export const PublicSamplePage: React.FC = () => {
                 Ask a question from your own birth chart
               </h2>
               <p className="mt-1 text-sm text-[#D4D5EE]">
-                Your first question is free — in English, Hindi, or Hinglish.
+                Your first question is free, in English, Hindi, or Hinglish.
               </p>
             </div>
             <a
               href="/start"
               className="dv-btn-sheen inline-flex min-h-[46px] shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F7B84F] to-[#E8923A] px-6 py-2.5 text-sm font-semibold text-[#0E1030] no-underline shadow-[0_8px_24px_rgba(242,169,59,0.28)] transition-transform duration-200 hover:-translate-y-0.5 active:translate-y-0"
             >
-              Ask your first question — free
+              Ask your first question free
             </a>
           </section>
         </RevealOnScroll>

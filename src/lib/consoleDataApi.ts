@@ -1,14 +1,20 @@
 import type {
   ConsoleAccessResponse,
+  ConsoleAnalyticsDashboardResponse,
+  ConsoleAnalyticsRangePreset,
   ConsoleAskFeedbackPayload,
   ConsoleAskFeedbackResponse,
   ConsoleMeResponse,
   ConsoleOverviewResponse,
+  ConsolePrivacyEraseRequest,
+  ConsolePrivacyEraseResponse,
+  ConsolePrivacyLookupResponse,
   ConsoleQuestionsResponse,
   ConsoleRole,
   ConsoleSafetyLogResponse,
   ConsoleSourceDb,
   ConsoleUserDetailResponse,
+  ConsoleUserSortField,
   ConsoleUsersResponse,
   ConsoleVerdictAuditResponse,
 } from '../types/consoleData.ts';
@@ -113,6 +119,54 @@ export const consoleDataApi = {
     );
   },
 
+  getAnalytics(
+    idToken: string,
+    params: {
+      preset?: ConsoleAnalyticsRangePreset;
+      from?: string;
+      to?: string;
+      refresh?: boolean;
+      includeTestData?: boolean;
+      excludeInternal?: boolean;
+    }
+  ): Promise<ConsoleAnalyticsDashboardResponse> {
+    const sp = new URLSearchParams();
+    if (params.preset) sp.set('preset', params.preset);
+    if (params.from) sp.set('from', params.from);
+    if (params.to) sp.set('to', params.to);
+    if (params.refresh) sp.set('refresh', '1');
+    if (typeof params.excludeInternal === 'boolean') {
+      sp.set('excludeInternal', params.excludeInternal ? '1' : '0');
+    } else if (params.includeTestData) {
+      sp.set('includeTestData', '1');
+    }
+    const qs = sp.toString();
+    return consoleFetchJson<ConsoleAnalyticsDashboardResponse>(
+      `/api/console/data/analytics${qs ? `?${qs}` : ''}`,
+      idToken
+    );
+  },
+
+  refreshAnalytics(
+    idToken: string,
+    params: {
+      preset?: ConsoleAnalyticsRangePreset;
+      from?: string;
+      to?: string;
+      includeTestData?: boolean;
+      excludeInternal?: boolean;
+    }
+  ): Promise<ConsoleAnalyticsDashboardResponse> {
+    return consoleFetchJson<ConsoleAnalyticsDashboardResponse>(
+      '/api/console/data/analytics/refresh',
+      idToken,
+      {
+        method: 'POST',
+        body: JSON.stringify(params),
+      }
+    );
+  },
+
   getUsers(
     idToken: string,
     params: {
@@ -122,6 +176,10 @@ export const consoleDataApi = {
       from?: string;
       to?: string;
       language?: string;
+      source?: string;
+      campaign?: string;
+      sortBy?: ConsoleUserSortField;
+      sortDir?: 'asc' | 'desc';
       includeTestData?: boolean;
       includeBeta1?: boolean;
     }
@@ -232,6 +290,31 @@ export const consoleDataApi = {
     );
   },
 
+  lookupPrivacyUser(idToken: string, phone: string): Promise<ConsolePrivacyLookupResponse> {
+    return consoleFetchJson<ConsolePrivacyLookupResponse>(
+      '/api/console/data/privacy/lookup',
+      idToken,
+      {
+        method: 'POST',
+        body: JSON.stringify({phone}),
+      }
+    );
+  },
+
+  erasePrivacyUser(
+    idToken: string,
+    payload: ConsolePrivacyEraseRequest
+  ): Promise<ConsolePrivacyEraseResponse> {
+    return consoleFetchJson<ConsolePrivacyEraseResponse>(
+      '/api/console/data/privacy/erase',
+      idToken,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
   downloadUsersCsv(
     idToken: string,
     params: {
@@ -239,6 +322,10 @@ export const consoleDataApi = {
       from?: string;
       to?: string;
       language?: string;
+      source?: string;
+      campaign?: string;
+      sortBy?: ConsoleUserSortField;
+      sortDir?: 'asc' | 'desc';
       includeTestData?: boolean;
       includeBeta1?: boolean;
       bom?: boolean;

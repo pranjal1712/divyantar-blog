@@ -1,8 +1,15 @@
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {api} from '../../lib/api';
 import {getActiveAuthUser} from '../../lib/betaSession';
-import {formatDdmmyyyyAutoSlash, parseDdmmyyyyToIso} from '../../lib/validation';
 import {formatSingleBestTogetherDay, getFirstName, safeRenderText} from '../../lib/homeProfileHelpers';
+import {
+  formatTemplate,
+  getAppCopy,
+  getDayVerdictLabel,
+  localizeDateString,
+  localizeSignName,
+} from '../../lib/i18n';
+import {formatDdmmyyyyAutoSlash, parseDdmmyyyyToIso} from '../../lib/validation';
 import {useAppStore} from '../../store/useAppStore';
 import type {BirthPlace, TimeConfidence} from '../../types/divtara';
 import type {
@@ -15,13 +22,13 @@ import {OverlayTopBar} from './OverlayTopBar';
 
 type FamilyScreenMode = 'list' | 'add' | 'couple';
 
-const RELATION_CHIPS: Array<{value: FamilyRelation; label: string; labelHi: string}> = [
-  {value: 'partner', label: 'Partner / Spouse', labelHi: 'जीवनसाथी / पार्टनर'},
-  {value: 'mother', label: 'Mother', labelHi: 'माँ'},
-  {value: 'father', label: 'Father', labelHi: 'पिता'},
-  {value: 'child', label: 'Child', labelHi: 'बच्चा'},
-  {value: 'sibling', label: 'Sibling', labelHi: 'भाई / बहन'},
-  {value: 'other', label: 'Other', labelHi: 'अन्य'},
+const RELATION_KEYS: readonly FamilyRelation[] = [
+  'partner',
+  'mother',
+  'father',
+  'child',
+  'sibling',
+  'other',
 ];
 
 function isPartnerOrSpouseRelation(rel: string | undefined | null): boolean {
@@ -56,16 +63,16 @@ export const FamilyOverlay: React.FC = () => {
     purchaseBillingItemAction,
   } = useAppStore();
 
-  const isHi = state.language === 'hi';
-  const isHinglish = state.language === 'hinglish';
+  const lang = state.language ?? 'en';
+  const copy = getAppCopy(lang);
   const [mode, setMode] = useState<FamilyScreenMode>(
     state.familyInitialView === 'add' ? 'add' : 'list'
   );
   const [coupleView, setCoupleView] = useState<CoupleCompatibilityView | null>(null);
+  const [activeCoupleMemberId, setActiveCoupleMemberId] = useState<string | null>(null);
   const [loadingCouple, setLoadingCouple] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
 
-  // Add Member Form State (NO pre-filled birth time!)
   const [relation, setRelation] = useState<FamilyRelation>('partner');
   const [memberName, setMemberName] = useState('');
   const [dobText, setDobText] = useState('');
@@ -82,24 +89,35 @@ export const FamilyOverlay: React.FC = () => {
 
   useEffect(() => {
     void refreshFamilyOverview();
-  }, [refreshFamilyOverview]);
+  }, [refreshFamilyOverview, lang]);
 
-  const openCoupleForMember = async (memberId: string) => {
-    const user = getActiveAuthUser();
-    if (!user) return;
-    setMode('couple');
-    setLoadingCouple(true);
-    setCoupleView(null);
-    try {
-      const idToken = await user.getIdToken();
-      const view = await api.getCoupleView(memberId, state.language, idToken);
-      setCoupleView(view);
-    } catch {
+  const openCoupleForMember = useCallback(
+    async (memberId: string) => {
+      const user = getActiveAuthUser();
+      if (!user) return;
+      setMode('couple');
+      setActiveCoupleMemberId(memberId);
+      setLoadingCouple(true);
       setCoupleView(null);
-    } finally {
-      setLoadingCouple(false);
+      try {
+        const idToken = await user.getIdToken();
+        const view = await api.getCoupleView(memberId, lang, idToken);
+        setCoupleView(view);
+      } catch {
+        setCoupleView(null);
+      } finally {
+        setLoadingCouple(false);
+      }
+    },
+    [lang]
+  );
+
+  // Re-fetch couple report in the new language if language changes while open
+  useEffect(() => {
+    if (mode === 'couple' && activeCoupleMemberId) {
+      void openCoupleForMember(activeCoupleMemberId);
     }
-  };
+  }, [lang, mode, activeCoupleMemberId, openCoupleForMember]);
 
   useEffect(() => {
     if (state.familyInitialView === 'couple' && mode === 'list') {
@@ -108,7 +126,7 @@ export const FamilyOverlay: React.FC = () => {
         void openCoupleForMember(partner.id);
       }
     }
-  }, [state.familyInitialView, overview?.members]);
+  }, [state.familyInitialView, overview?.members, mode, openCoupleForMember]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || mode === 'list') return;
@@ -132,24 +150,20 @@ export const FamilyOverlay: React.FC = () => {
     setLimitHit(false);
 
     if (!memberName.trim()) {
-      setFormError(isHi ? 'कृपया नाम लिखें।' : 'Please enter their name.');
+      setFormError(copy.familyErrEnterName);
       return;
     }
     const isoDob = parseDdmmyyyyToIso(dobText);
     if (!isoDob) {
-      setFormError(isHi ? 'जन्म तिथि DD/MM/YYYY फॉर्मेट में लिखें।' : 'Enter birth date as DD/MM/YYYY.');
+      setFormError(copy.familyErrEnterDob);
       return;
     }
     if (!birthPlace) {
-      setFormError(isHi ? 'कृपया जन्म स्थान चुनें।' : 'Please select a birth place from suggestions.');
+      setFormError(copy.familyErrSelectPlace);
       return;
     }
     if (!consent) {
-      setFormError(
-        isHi
-          ? 'कृपया पुष्टि करें कि आपके पास उनकी जन्म जानकारी जोड़ने की अनुमति है।'
-          : 'Please tick the permission checkbox before adding.'
-      );
+      setFormError(copy.familyErrTickConsent);
       return;
     }
 
@@ -185,13 +199,14 @@ export const FamilyOverlay: React.FC = () => {
   };
 
   const handleAskAboutUs = (memberId: string, partnerName: string) => {
-    const ownerFirst = getFirstName(state.name, 'Me');
+    const ownerFirst = getFirstName(state.name, copy.you);
     const partnerFirst = getFirstName(partnerName, partnerName);
     setSelectedProfileId(`couple:${memberId}`);
     setPendingAskQuestion(
-      isHi
-        ? `मेरे और ${partnerFirst} के रिश्ते और आने वाले समय के बारे में बताएं।`
-        : `Hum dono (${ownerFirst} aur ${partnerFirst}) ka 2027 aur rishta kaisa rahega?`
+      formatTemplate(copy.familyAskAboutUsPrompt, {
+        owner: ownerFirst,
+        partner: partnerFirst,
+      })
     );
     closeOverlay();
     setTab('ask');
@@ -212,6 +227,11 @@ export const FamilyOverlay: React.FC = () => {
     }
   };
 
+  const relationLabel = (rel: string): string => {
+    const k = (rel === 'spouse' ? 'partner' : rel) as keyof typeof copy.familyRelations;
+    return copy.familyRelations[k] ?? rel;
+  };
+
   return (
     <div
       className="ov ns-screen-enter"
@@ -221,20 +241,10 @@ export const FamilyOverlay: React.FC = () => {
       <OverlayTopBar
         title={
           mode === 'add'
-            ? isHi
-              ? 'परिवार सदस्य जोड़ें'
-              : isHinglish
-                ? 'Naya member jodein'
-                : 'Add Family Member'
+            ? copy.familyAddTitle
             : mode === 'couple'
-              ? isHi
-                ? 'हम दोनों · गुण मिलान'
-                : isHinglish
-                  ? 'Hum dono · Guna Milan (/36)'
-                  : 'Us Two · Guna Milan (/36)'
-              : isHi
-                ? 'परिवार (Parivaar)'
-                : 'Parivaar'
+              ? copy.familyCoupleTitle
+              : copy.familyOverlayTitle
         }
         onBack={() => {
           if (mode !== 'list') {
@@ -259,23 +269,23 @@ export const FamilyOverlay: React.FC = () => {
         {/* LIST VIEW */}
         {mode === 'list' && (
           <>
-            {/* Plan Slots Header */}
             <div style={cardStyle}>
               <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px'}}>
                 <div>
                   <div style={{fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#F2A93B', fontWeight: 700}}>
-                    {isHi ? 'परिवार स्लॉट' : 'Parivaar Slots'}
+                    {copy.familySlotsEyebrow}
                   </div>
                   <div style={{fontSize: '16px', fontWeight: 700, marginTop: '2px'}}>
                     {overview
-                      ? `${overview.usedSlotsIncludingCooldown} / ${overview.maxAllowedForPlan} slots used`
-                      : '1 family member included'}
+                      ? formatTemplate(copy.familySlotsUsed, {
+                          used: overview.usedSlotsIncludingCooldown,
+                          max: overview.maxAllowedForPlan,
+                        })
+                      : copy.familyOneIncluded}
                   </div>
                   {state.billingCatalog?.subscriptionsEnabled && (
                     <div style={{fontSize: '12px', color: '#A7B0C6', marginTop: '2px'}}>
-                      {isHi
-                        ? 'Free में 1 सदस्य · Family प्लान में आप + 3 · अतिरिक्त ₹99/माह (अधिकतम 6)।'
-                        : 'Free = 1 member · Family plan = You + 3 · Extra ₹99/member (max 6).'}
+                      {copy.familySlotsSub}
                     </div>
                   )}
                 </div>
@@ -302,12 +312,8 @@ export const FamilyOverlay: React.FC = () => {
                   }}
                 >
                   {overview && !overview.canAddMore
-                    ? isHi
-                      ? 'स्लॉट बढ़ाएं'
-                      : 'Upgrade slots'
-                    : isHi
-                      ? '+ सदस्य जोड़ें'
-                      : '+ Add member'}
+                    ? copy.familyUpgradeSlotsBtn
+                    : copy.familyAddMemberBtn}
                 </button>
               </div>
 
@@ -323,17 +329,18 @@ export const FamilyOverlay: React.FC = () => {
                     color: '#F0B44C',
                   }}
                 >
-                  {overview.pendingCooldownSlots.length} removed slot(s) in 30-day cooldown (reusable after{' '}
-                  {overview.pendingCooldownSlots[0].reusableAfter.slice(0, 10)}).
+                  {formatTemplate(copy.familyCooldownNotice, {
+                    count: overview.pendingCooldownSlots.length,
+                    date: overview.pendingCooldownSlots[0].reusableAfter.slice(0, 10),
+                  })}
                 </div>
               )}
             </div>
 
-            {/* Member Avatars & Actions */}
             {overview && overview.members.length > 0 ? (
               <div style={cardStyle}>
                 <div style={{fontSize: '14px', fontWeight: 700, marginBottom: '10px'}}>
-                  {isHi ? 'आपके परिवार के सदस्य' : 'Your Parivaar'}
+                  {copy.familyMembersHeading}
                 </div>
                 <div style={{display: 'grid', gap: '10px'}}>
                   {overview.members.map((m) => (
@@ -369,13 +376,13 @@ export const FamilyOverlay: React.FC = () => {
                           <div style={{fontSize: '14px', fontWeight: 700}}>
                             {m.name}{' '}
                             <span style={{fontSize: '11px', color: '#F2A93B', fontWeight: 600}}>
-                              · {m.relation}
+                              · {relationLabel(m.relation)}
                             </span>
                           </div>
                           <div style={{fontSize: '12px', color: '#A7B0C6'}}>
                             {m.chartSummary
                               ? [
-                                  safeRenderText(m.chartSummary.moonSign),
+                                  localizeSignName(safeRenderText(m.chartSummary.moonSign), lang),
                                   safeRenderText(m.chartSummary.moonNakshatra),
                                   safeRenderText(m.chartSummary.dashaLabel),
                                 ]
@@ -404,7 +411,7 @@ export const FamilyOverlay: React.FC = () => {
                               cursor: 'pointer',
                             }}
                           >
-                            ✦ {isHi ? 'हम दोनों · कपल मैच (/36)' : 'Us two · Couple match (/36)'}
+                            ✦ {copy.familyCoupleMatchBtn}
                           </button>
                         )}
                         <button
@@ -422,7 +429,7 @@ export const FamilyOverlay: React.FC = () => {
                             cursor: 'pointer',
                           }}
                         >
-                          {isHi ? `${m.name} के लिए पूछें` : isHinglish ? `${m.name} ke liye poochein` : `Ask for ${m.name}`}
+                          {formatTemplate(copy.familyAskForMemberBtn, {name: m.name})}
                         </button>
                         {confirmRemoveId === m.id ? (
                           <button
@@ -443,7 +450,7 @@ export const FamilyOverlay: React.FC = () => {
                               cursor: 'pointer',
                             }}
                           >
-                            {isHi ? 'हटाने की पुष्टि करें (30 दिन)' : 'Confirm remove (30d cooldown)'}
+                            {copy.familyConfirmRemoveBtn}
                           </button>
                         ) : (
                           <button
@@ -460,7 +467,7 @@ export const FamilyOverlay: React.FC = () => {
                               cursor: 'pointer',
                             }}
                           >
-                            {isHi ? 'हटाएं' : 'Remove'}
+                            {copy.familyRemoveBtn}
                           </button>
                         )}
                       </div>
@@ -471,26 +478,21 @@ export const FamilyOverlay: React.FC = () => {
             ) : (
               <div style={{...cardStyle, textAlign: 'center', display: 'grid', gap: '8px'}}>
                 <div style={{fontSize: '15px', fontWeight: 700}}>
-                  {isHi ? 'अपना पहला सदस्य जोड़ें (मुफ़्त)' : 'Add your first family member free'}
+                  {copy.familyEmptyTitle}
                 </div>
                 <div style={{fontSize: '13px', color: '#A7B0C6'}}>
-                  {isHi
-                    ? 'एक साथ 15-दिन की पट्टी, Together दिन और अष्टकूट (/36) मिलान देखने के लिए पार्टनर या परिवार के सदस्य जोड़ें।'
-                    : 'Add your partner, parent, or child to see aligned 15-day strips, Together days, and Ashtakoot /36 matching.'}
+                  {copy.familyEmptySub}
                 </div>
               </div>
             )}
 
-            {/* 15-Day Strips + Together Row — C2: only render when at least 1 family member exists */}
             {overview && overview.members.length >= 1 && overview.strips.length > 1 && (
               <div style={cardStyle} data-testid="family-together-strips">
                 <div style={{fontSize: '14px', fontWeight: 700, marginBottom: '4px'}}>
-                  {isHi ? 'अगले 15 दिन — एक साथ (Together)' : 'Next 15 Days — Family & Together Strip'}
+                  {copy.familyNext15Title}
                 </div>
                 <div style={{fontSize: '12px', color: '#A7B0C6', marginBottom: '12px'}}>
-                  {isHi
-                    ? 'Together पंक्ति तभी हरी होती है जब हर सदस्य का दिन अच्छा हो।'
-                    : 'The Together row is green only when every member’s day is green.'}
+                  {copy.familyNext15Sub}
                 </div>
 
                 <div style={{display: 'grid', gap: '10px'}}>
@@ -503,7 +505,7 @@ export const FamilyOverlay: React.FC = () => {
                         {strip.days.slice(0, 15).map((d) => (
                           <div
                             key={d.dateIst}
-                            title={`${d.dateShort}: ${d.statusLabel}`}
+                            title={`${localizeDateString(d.dateShort, lang)}: ${getDayVerdictLabel(d.status, lang)}`}
                             style={{
                               height: '18px',
                               borderRadius: '4px',
@@ -516,7 +518,6 @@ export const FamilyOverlay: React.FC = () => {
                     </div>
                   ))}
 
-                  {/* Together Row */}
                   <div
                     style={{
                       paddingTop: '8px',
@@ -526,13 +527,13 @@ export const FamilyOverlay: React.FC = () => {
                     }}
                   >
                     <div style={{fontSize: '12px', fontWeight: 800, color: '#F2A93B'}}>
-                      ✦ {isHi ? 'एक साथ (Together)' : 'Together (All Green)'}
+                      ✦ {copy.familyTogetherRowLabel}
                     </div>
                     <div style={{display: 'grid', gridTemplateColumns: 'repeat(15, 1fr)', gap: '3px'}}>
                       {overview.togetherRow.slice(0, 15).map((d) => (
                         <div
                           key={d.dateIst}
-                          title={`${d.dateShort}: ${d.statusLabel}`}
+                          title={`${localizeDateString(d.dateShort, lang)}: ${getDayVerdictLabel(d.status, lang)}`}
                           style={{
                             height: '20px',
                             borderRadius: '5px',
@@ -545,11 +546,10 @@ export const FamilyOverlay: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Best days together */}
                 {overview.bestDaysTogether.length > 0 && (
                   <div style={{marginTop: '12px', display: 'grid', gap: '6px'}}>
                     <div style={{fontSize: '12px', fontWeight: 700, color: '#4FCB8A'}}>
-                      {isHi ? 'साथ के सबसे अच्छे दिन' : 'Best days together'}
+                      {copy.familyBestDaysTogether}
                     </div>
                     <div style={{display: 'flex', flexWrap: 'wrap', gap: '6px'}}>
                       {overview.bestDaysTogether.map((day) => (
@@ -565,7 +565,7 @@ export const FamilyOverlay: React.FC = () => {
                             fontWeight: 700,
                           }}
                         >
-                          {formatSingleBestTogetherDay(day, state.language)}
+                          {formatSingleBestTogetherDay(day, lang)}
                         </span>
                       ))}
                     </div>
@@ -581,16 +581,16 @@ export const FamilyOverlay: React.FC = () => {
           <form onSubmit={(e) => void handleAddSubmit(e)} style={{...cardStyle, display: 'grid', gap: '14px'}} data-testid="add-family-member-form">
             <div>
               <div style={{fontSize: '12px', fontWeight: 700, color: '#A7B0C6', marginBottom: '8px'}}>
-                {isHi ? 'रिश्ता चुनें' : 'Relation'}
+                {copy.familyRelationLabel}
               </div>
               <div style={{display: 'flex', flexWrap: 'wrap', gap: '7px'}}>
-                {RELATION_CHIPS.map((chip) => {
-                  const active = relation === chip.value;
+                {RELATION_KEYS.map((relKey) => {
+                  const active = relation === relKey;
                   return (
                     <button
-                      key={chip.value}
+                      key={relKey}
                       type="button"
-                      onClick={() => setRelation(chip.value)}
+                      onClick={() => setRelation(relKey)}
                       style={{
                         minHeight: '44px',
                         padding: '8px 14px',
@@ -603,7 +603,7 @@ export const FamilyOverlay: React.FC = () => {
                         cursor: 'pointer',
                       }}
                     >
-                      {isHi ? chip.labelHi : chip.label}
+                      {copy.familyRelations[relKey]}
                     </button>
                   );
                 })}
@@ -612,91 +612,91 @@ export const FamilyOverlay: React.FC = () => {
 
             <div>
               <label style={{display: 'block', fontSize: '12px', fontWeight: 700, color: '#A7B0C6', marginBottom: '5px'}}>
-                {isHi ? 'नाम' : 'Name'}
+                {copy.familyNameLabel}
               </label>
-                <input
-                  type="text"
-                  value={memberName}
-                  onChange={(e) => setMemberName(e.target.value)}
-                  placeholder={isHi ? 'जैसे: रिया' : 'e.g. Riya'}
-                  style={{
-                    width: '100%',
-                    minHeight: '46px',
-                    padding: '11px 12px',
-                    borderRadius: '12px',
-                    border: '1px solid rgba(255,255,255,0.18)',
-                    background: 'rgba(11,16,32,0.85)',
-                    color: '#F7F4EC',
-                    fontSize: '16px',
-                  }}
-                />
-              </div>
+              <input
+                type="text"
+                value={memberName}
+                onChange={(e) => setMemberName(e.target.value)}
+                placeholder={copy.familyNamePlaceholder}
+                style={{
+                  width: '100%',
+                  minHeight: '46px',
+                  padding: '11px 12px',
+                  borderRadius: '12px',
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  background: 'rgba(11,16,32,0.85)',
+                  color: '#F7F4EC',
+                  fontSize: '16px',
+                }}
+              />
+            </div>
 
-              <div>
-                <label style={{display: 'block', fontSize: '12px', fontWeight: 700, color: '#A7B0C6', marginBottom: '5px'}}>
-                  {isHi ? 'जन्म तिथि (DD/MM/YYYY)' : 'Birth Date (DD/MM/YYYY)'}
+            <div>
+              <label style={{display: 'block', fontSize: '12px', fontWeight: 700, color: '#A7B0C6', marginBottom: '5px'}}>
+                {copy.familyBirthDateLabel}
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={dobText}
+                onChange={(e) => setDobText(formatDdmmyyyyAutoSlash(e.target.value))}
+                placeholder="DD/MM/YYYY"
+                maxLength={10}
+                style={{
+                  width: '100%',
+                  minHeight: '46px',
+                  padding: '11px 12px',
+                  borderRadius: '12px',
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  background: 'rgba(11,16,32,0.85)',
+                  color: '#F7F4EC',
+                  fontSize: '16px',
+                }}
+              />
+            </div>
+
+            <div>
+              <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px'}}>
+                <label style={{fontSize: '12px', fontWeight: 700, color: '#A7B0C6'}}>
+                  {copy.familyBirthTimeLabel}
                 </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={dobText}
-                  onChange={(e) => setDobText(formatDdmmyyyyAutoSlash(e.target.value))}
-                  placeholder="DD/MM/YYYY"
-                  maxLength={10}
-                  style={{
-                    width: '100%',
-                    minHeight: '46px',
-                    padding: '11px 12px',
-                    borderRadius: '12px',
-                    border: '1px solid rgba(255,255,255,0.18)',
-                    background: 'rgba(11,16,32,0.85)',
-                    color: '#F7F4EC',
-                    fontSize: '16px',
-                  }}
-                />
-              </div>
-
-              <div>
-                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px'}}>
-                  <label style={{fontSize: '12px', fontWeight: 700, color: '#A7B0C6'}}>
-                    {isHi ? 'जन्म समय (वैकल्पिक)' : 'Birth Time (leave blank if unsure)'}
-                  </label>
-                  <label style={{display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', color: '#F2A93B', cursor: 'pointer', minHeight: '44px'}}>
-                    <input
-                      type="checkbox"
-                      checked={timeUnknown}
-                      onChange={(e) => {
-                        setTimeUnknown(e.target.checked);
-                        if (e.target.checked) setBirthTime('');
-                      }}
-                    />
-                    {isHi ? 'समय पता नहीं' : 'Time unknown'}
-                  </label>
-                </div>
-                {!timeUnknown && (
+                <label style={{display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', color: '#F2A93B', cursor: 'pointer', minHeight: '44px'}}>
                   <input
-                    type="time"
-                    data-testid="add-member-birth-time"
-                    value={birthTime}
-                    onChange={(e) => setBirthTime(e.target.value)}
-                    style={{
-                      width: '100%',
-                      minHeight: '46px',
-                      padding: '11px 12px',
-                      borderRadius: '12px',
-                      border: '1px solid rgba(255,255,255,0.18)',
-                      background: 'rgba(11,16,32,0.85)',
-                      color: '#F7F4EC',
-                      fontSize: '16px',
+                    type="checkbox"
+                    checked={timeUnknown}
+                    onChange={(e) => {
+                      setTimeUnknown(e.target.checked);
+                      if (e.target.checked) setBirthTime('');
                     }}
                   />
-                )}
+                  {copy.familyTimeUnknownLabel}
+                </label>
               </div>
+              {!timeUnknown && (
+                <input
+                  type="time"
+                  data-testid="add-member-birth-time"
+                  value={birthTime}
+                  onChange={(e) => setBirthTime(e.target.value)}
+                  style={{
+                    width: '100%',
+                    minHeight: '46px',
+                    padding: '11px 12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    background: 'rgba(11,16,32,0.85)',
+                    color: '#F7F4EC',
+                    fontSize: '16px',
+                  }}
+                />
+              )}
+            </div>
 
             <div style={{position: 'relative', zIndex: 30}}>
               <PlaceAutocomplete
                 id="family-member-place"
-                label={isHi ? 'जन्म स्थान' : 'Birth Place'}
+                label={copy.familyBirthPlaceLabel}
                 value={placeText}
                 selectedPlace={birthPlace}
                 onTextChange={(t) => {
@@ -729,11 +729,7 @@ export const FamilyOverlay: React.FC = () => {
                 onChange={(e) => setConsent(e.target.checked)}
                 style={{marginTop: '3px'}}
               />
-              <span>
-                {isHi
-                  ? 'मेरे पास इस सदस्य की जन्म जानकारी जोड़ने की अनुमति है (जन्म विवरण 24 घंटे बाद लॉक हो जाएगा)।'
-                  : 'I have their permission to add their birth details. Birth details lock 24 hours after saving.'}
-              </span>
+              <span>{copy.familyPermissionLabel}</span>
             </label>
 
             {formError && (
@@ -753,7 +749,7 @@ export const FamilyOverlay: React.FC = () => {
                       cursor: 'pointer',
                     }}
                   >
-                    Upgrade to Family (₹599/mo) or add Extra member (₹99/mo)
+                    {copy.familyUpgradeCta}
                   </button>
                 )}
               </div>
@@ -774,7 +770,7 @@ export const FamilyOverlay: React.FC = () => {
                 cursor: 'pointer',
               }}
             >
-              {submitting ? 'Saving...' : isHi ? 'सदस्य सेव करें' : 'Save member'}
+              {submitting ? copy.familySavingBtn : copy.familySaveMemberBtn}
             </button>
           </form>
         )}
@@ -783,10 +779,9 @@ export const FamilyOverlay: React.FC = () => {
         {mode === 'couple' && (
           <div style={{display: 'grid', gap: '14px'}} data-testid="couple-compatibility-view">
             {loadingCouple ? (
-              <div style={cardStyle}>Calculating Ashtakoot /36 from both charts...</div>
+              <div style={cardStyle}>{copy.familyLoadingCouple}</div>
             ) : coupleView ? (
               <>
-                {/* Score Card */}
                 <div
                   style={{
                     ...cardStyle,
@@ -796,7 +791,8 @@ export const FamilyOverlay: React.FC = () => {
                   }}
                 >
                   <div style={{fontSize: '12px', color: '#F2A93B', fontWeight: 700}}>
-                    {coupleView.userName} ({coupleView.userMoonSign}) × {coupleView.memberName} ({coupleView.partnerMoonSign})
+                    {coupleView.userName} ({localizeSignName(coupleView.userMoonSign, lang)}) ×{' '}
+                    {coupleView.memberName} ({localizeSignName(coupleView.partnerMoonSign, lang)})
                   </div>
                   <div style={{display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '6px'}}>
                     <span
@@ -810,7 +806,9 @@ export const FamilyOverlay: React.FC = () => {
                     >
                       {coupleView.totalScore}
                     </span>
-                    <span style={{fontSize: '15px', color: '#A7B0C6'}}>/ {coupleView.maxScore} Guna</span>
+                    <span style={{fontSize: '15px', color: '#A7B0C6'}}>
+                      {formatTemplate(copy.familyGunaSuffix, {max: coupleView.maxScore})}
+                    </span>
                   </div>
                   <p style={{margin: '8px 0 0', fontSize: '13.5px', color: '#F7F4EC', lineHeight: 1.5}}>
                     {coupleView.summaryLine}
@@ -833,14 +831,13 @@ export const FamilyOverlay: React.FC = () => {
                       cursor: 'pointer',
                     }}
                   >
-                    ✦ {isHi ? 'हम दोनों के बारे में पूछें (Ask about us)' : 'Ask about us (reads both charts)'}
+                    ✦ {copy.familyAskAboutUsBtn}
                   </button>
                 </div>
 
-                {/* 8 Koota Breakdown */}
                 <div style={cardStyle}>
                   <div style={{fontSize: '14px', fontWeight: 700, marginBottom: '10px'}}>
-                    {isHi ? 'गुण मिलान — आसान भाषा में' : isHinglish ? 'Guna Milan — aasan bhasha mein' : 'Guna Milan — plain language'}
+                    {copy.familyGunaPlainHeading}
                   </div>
                   <div style={{display: 'grid', gap: '9px'}}>
                     {coupleView.kootas.map((k) => {
@@ -870,11 +867,10 @@ export const FamilyOverlay: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Strengths & Watch */}
                 <div style={{display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px'}}>
                   <div style={cardStyle}>
                     <div style={{fontSize: '11px', fontWeight: 700, color: '#4FCB8A', textTransform: 'uppercase', marginBottom: '6px'}}>
-                      {isHi ? 'ताकत' : isHinglish ? 'Strengths' : 'Strengths'}
+                      {copy.familyStrengthsHeading}
                     </div>
                     <ul style={{margin: 0, paddingLeft: '16px', fontSize: '12.5px', color: '#CFD6EA', display: 'grid', gap: '5px'}}>
                       {coupleView.strengths.map((s, i) => (
@@ -884,7 +880,7 @@ export const FamilyOverlay: React.FC = () => {
                   </div>
                   <div style={cardStyle}>
                     <div style={{fontSize: '11px', fontWeight: 700, color: '#F0B44C', textTransform: 'uppercase', marginBottom: '6px'}}>
-                      {isHi ? 'ध्यान रखें' : isHinglish ? 'Dhyan rakhein' : 'Watch points'}
+                      {copy.familyWatchPointsHeading}
                     </div>
                     <ul style={{margin: 0, paddingLeft: '16px', fontSize: '12.5px', color: '#CFD6EA', display: 'grid', gap: '5px'}}>
                       {coupleView.watchPoints.map((w, i) => (
@@ -894,10 +890,9 @@ export const FamilyOverlay: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Shared Windows */}
                 <div style={cardStyle}>
                   <div style={{fontSize: '14px', fontWeight: 700, marginBottom: '10px'}}>
-                    {isHi ? 'साथ के अच्छे समय' : isHinglish ? 'Saath ke achhe windows' : 'Shared windows together'}
+                    {copy.familySharedWindowsHeading}
                   </div>
                   <div style={{display: 'grid', gap: '8px'}}>
                     {coupleView.shared2027Windows.map((w, idx) => (
@@ -913,9 +908,11 @@ export const FamilyOverlay: React.FC = () => {
                         }}
                       >
                         <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
-                          <span style={{fontSize: '12.5px', fontWeight: 700}}>{w.monthRange}</span>
+                          <span style={{fontSize: '12.5px', fontWeight: 700}}>
+                            {localizeDateString(w.monthRange, lang)}
+                          </span>
                           <span style={{fontSize: '11px', fontWeight: 700, color: STATUS_DOT[w.status]}}>
-                            {w.statusLabel}
+                            {getDayVerdictLabel(w.status, lang)}
                           </span>
                         </div>
                         <div style={{fontSize: '12.5px', color: '#CFD6EA'}}>{w.note}</div>
@@ -942,17 +939,15 @@ export const FamilyOverlay: React.FC = () => {
                         cursor: 'pointer',
                       }}
                     >
-                      {isHi
-                        ? `पूरी कपल रिपोर्ट अनलॉक करें · ₹${coupleView.coupleReportPriceInr}`
-                        : isHinglish
-                          ? `Full Couple Report unlock karein · ₹${coupleView.coupleReportPriceInr}`
-                          : `Unlock Full Couple Report · ₹${coupleView.coupleReportPriceInr} (or included in Family)`}
+                      {formatTemplate(copy.familyUnlockCoupleBtn, {
+                        price: coupleView.coupleReportPriceInr,
+                      })}
                     </button>
                   )}
                 </div>
               </>
             ) : (
-              <div style={cardStyle}>Could not load compatibility right now.</div>
+              <div style={cardStyle}>{copy.familyCoupleLoadError}</div>
             )}
           </div>
         )}

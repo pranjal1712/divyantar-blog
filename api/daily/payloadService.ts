@@ -295,12 +295,12 @@ const FOCUS_TEMPLATES: Record<PillarKey, FocusTemplateSet> = {
     focusAdvice: {
       en: [
         'Steady execution on one clear work milestone builds quiet momentum this week.',
-        'Lead with clarity and written follow-ups rather than rushing big career announcements.',
+        'Lead with plain terms and written follow-ups rather than rushing big career announcements.',
         'Keep your work week focused on visible proof over noisy multitasking.',
       ],
       hinglish: [
         'Ek clear work milestone par steady execution is hafte momentum banata hai.',
-        'Bade career announcements ki jagah written clarity aur calm follow-up par dhyan dein.',
+        'Bade career announcements ki jagah saaf written notes aur calm follow-up par dhyan dein.',
         'Multitasking ke bajay ek dikhne wale result par focus rakhein.',
       ],
       hi: [
@@ -567,25 +567,25 @@ const FOCUS_TEMPLATES: Record<PillarKey, FocusTemplateSet> = {
     },
     focusAdvice: {
       en: [
-        'Mental clarity returns when you shrink the day to one honest priority and release the rest.',
-        'Let this week be slower on the inside — quiet reflection beats forced answers right now.',
-        'Protect your stillness first; clearer choices follow a rested mind.',
+        'A calm head returns when you shrink the day to one honest priority and drop the rest.',
+        'Let this week move slower on the inside. Quiet reflection beats forced answers right now.',
+        'Protect your stillness first; better choices follow a rested mind.',
       ],
       hinglish: [
-        'Jab aap din ko ek hi asli priority tak seemit karte hain tab clarity khud laut aati hai.',
-        'Is hafte andar se thoda dheema chalen — zabardasti ke jawab se behtar shaant chintan hai.',
+        'Jab aap din ko ek hi asli priority tak seemit karte hain tab mann khud shaant ho jaata hai.',
+        'Is hafte andar se thoda dheema chalen. Zabardasti ke jawab se behtar shaant chintan hai.',
         'Pehle apna sukoon bachayein; shaant mann se saaf faisle aate hain.',
       ],
       hi: [
-        'जब आप दिन को एक स्पष्ट प्राथमिकता तक सीमित रखते हैं, तो मानसिक स्पष्टता लौट आती है।',
-        'इस सप्ताह भीतर से सहज गति रखें — शांत चिंतन ज़बरदस्ती के उत्तरों से बेहतर है।',
+        'जब आप दिन को एक स्पष्ट प्राथमिकता तक सीमित रखते हैं, तो मन अपने आप शांत हो जाता है।',
+        'इस सप्ताह भीतर से सहज गति रखें। शांत चिंतन ज़बरदस्ती के उत्तरों से बेहतर है।',
         'पहले अपनी शांति की रक्षा करें; शांत मन से स्पष्ट निर्णय स्वतः आते हैं।',
       ],
     },
     noteTitle: {
-      en: 'Quiet space brings back your clarity',
-      hinglish: 'Thoda shaant waqt aapki clarity wapas laata hai',
-      hi: 'थोड़ा शांत समय आपकी स्पष्टता लौटाता है',
+      en: 'Quiet space settles your mind',
+      hinglish: 'Thoda shaant waqt aapka mann halka karta hai',
+      hi: 'थोड़ा शांत समय आपका मन हल्का करता है',
     },
     goodHourLabel: {
       en: 'still and grounding for reflection',
@@ -659,17 +659,17 @@ const FOCUS_TEMPLATES: Record<PillarKey, FocusTemplateSet> = {
     focusAdvice: {
       en: [
         'Steady sleep, timely meals, and lighter pacing restore your energy faster than pushing harder.',
-        'Listen to physical fatigue early this week — recovery is the foundation for every other goal.',
+        'Listen to physical fatigue early this week. Recovery supports every other goal.',
         'Keep your daily body rhythm simple: hydration, daylight movement, and an earlier bedtime.',
       ],
       hinglish: [
         'Achhi neend, samay par khana aur halka pace zor lagane se zyada jaldi energy lautata hai.',
-        'Is hafte thakan ka sanket jaldi sunein — recovery har doosre goal ki neev hai.',
+        'Is hafte thakan ka sanket jaldi sunein. Recovery har doosre goal ki neev hai.',
         'Body rhythm simple rakhein: paani, dhoop mein walk aur jaldi sona.',
       ],
       hi: [
         'नियमित नींद, समय पर भोजन और संतुलित गति आपकी ऊर्जा को सबसे तेज़ी से लौटाती है।',
-        'इस सप्ताह शारीरिक थकान के संकेतों को समय पर सुनें — विश्राम हर लक्ष्य की नींव है।',
+        'इस सप्ताह शारीरिक थकान के संकेतों को समय पर सुनें। विश्राम हर लक्ष्य की नींव है।',
         'अपनी दैनिक लय सरल रखें: पर्याप्त पानी, धूप में टहलना और समय पर सोना।',
       ],
     },
@@ -685,8 +685,8 @@ const FOCUS_TEMPLATES: Record<PillarKey, FocusTemplateSet> = {
     },
     reflectionQuestion: {
       en: 'What is one simple body-care habit (sleep, water, or a short walk) that will help you most today?',
-      hinglish: 'Neend, paani ya chhoti walk — aaj aapke shareer ko sabse zyada kiski zaroorat hai?',
-      hi: 'नींद, पानी या थोड़ी सैर — आज आपके शरीर को सबसे अधिक किसकी आवश्यकता है?',
+      hinglish: 'Neend, paani ya chhoti walk: aaj aapke shareer ko sabse zyada kiski zaroorat hai?',
+      hi: 'नींद, पानी या थोड़ी सैर: आज आपके शरीर को सबसे अधिक किसकी आवश्यकता है?',
     },
   },
 };
@@ -778,29 +778,29 @@ function buildEveningCarryoverLine(
   if (!prev) return null;
   if (prev.feeling === 'heavy') {
     if (language === 'hi') {
-      return 'कल शाम का दिन भारी रहा — आज गति हल्की रखें और एक छोटा, आसान कदम ही चुनें।';
+      return 'कल शाम का दिन भारी रहा। आज गति हल्की रखें और एक छोटा, आसान कदम ही चुनें।';
     }
     if (language === 'hinglish') {
-      return 'Kal shaam din bhaari laga tha — aaj pace halka rakhein aur sirf ek chhota step chunein.';
+      return 'Kal shaam din bhaari laga tha. Aaj pace halka rakhein aur sirf ek chhota step chunein.';
     }
-    return 'Yesterday felt heavy — keep today lighter and focus on just one gentle step.';
+    return 'Yesterday felt heavy. Keep today lighter and pick just one gentle step.';
   }
   if (prev.feeling === 'lighter') {
     if (language === 'hi') {
-      return 'कल शाम आपका मन हल्का रहा — आज उसी शांत लय को बनाए रखें।';
+      return 'कल शाम आपका मन हल्का रहा। आज उसी शांत लय को बनाए रखें।';
     }
     if (language === 'hinglish') {
-      return 'Kal shaam aapka mann halka tha — aaj usi shaant rhythm ko aage badhayein.';
+      return 'Kal shaam aapka mann halka tha. Aaj usi shaant rhythm ko aage badhayein.';
     }
-    return 'Yesterday ended on a lighter note — carry that calm rhythm into one clear priority today.';
+    return 'Yesterday ended on a lighter note. Carry that calm rhythm into one priority today.';
   }
   if (language === 'hi') {
-    return 'कल का दिन स्थिर रहा — आज एक शांत, स्पष्ट कदम से आगे बढ़ें।';
+    return 'कल का दिन स्थिर रहा। आज एक शांत, स्पष्ट कदम से आगे बढ़ें।';
   }
   if (language === 'hinglish') {
-    return 'Kal ka din steady raha — aaj ek shaant aur clear step ke saath aage badhein.';
+    return 'Kal ka din steady raha. Aaj ek shaant aur clear step ke saath aage badhein.';
   }
-  return 'Yesterday felt steady — build quietly on that pace with one focused move today.';
+  return 'Yesterday felt steady. Build quietly on that pace with one focused move today.';
 }
 
 /**

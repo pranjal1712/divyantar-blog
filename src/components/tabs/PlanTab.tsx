@@ -836,9 +836,19 @@ export const PlanTab: React.FC = () => {
             )}
 
             <div className="card ink">
-              <div className="ct">Want to talk through a real decision?</div>
+              <div className="ct">
+                {state.language === 'hi'
+                  ? 'किसी बड़े फ़ैसले पर सीधी बात करना चाहते हैं?'
+                  : state.language === 'hinglish'
+                    ? 'Kisi bade faisle par seedhi baat karni hai?'
+                    : 'Want to talk through a real decision?'}
+              </div>
               <div className="cs">
-                Book a 1-on-1 astrologer call ({ASTROLOGER_CALL_OFFER.priceSummaryEn}) to talk through your options calmly.
+                {state.language === 'hi'
+                  ? `${ASTROLOGER_CALL_OFFER.priceSummaryHi} · किसी वरिष्ठ ज्योतिषी के साथ 1-ऑन-1 कॉल बुक करें।`
+                  : state.language === 'hinglish'
+                    ? `${ASTROLOGER_CALL_OFFER.priceSummaryHinglish} · Senior astrologer ke saath 1-on-1 call book karein.`
+                    : `Book a 1-on-1 astrologer call (${ASTROLOGER_CALL_OFFER.priceSummaryEn}) to walk through your options.`}
               </div>
               <button
                 type="button"
@@ -846,7 +856,11 @@ export const PlanTab: React.FC = () => {
                 style={{marginTop: '12px', minHeight: '46px'}}
                 onClick={() => setTab('guide')}
               >
-                Request {ASTROLOGER_CALL_OFFER.labelEn}
+                {state.language === 'hi'
+                  ? `${ASTROLOGER_CALL_OFFER.labelHi} बुक करें`
+                  : state.language === 'hinglish'
+                    ? `${ASTROLOGER_CALL_OFFER.labelHinglish} book karein`
+                    : `Book ${ASTROLOGER_CALL_OFFER.labelEn}`}
               </button>
             </div>
 

@@ -1,9 +1,14 @@
 import React, {useEffect, useState} from 'react';
 import {api} from '../../lib/api';
+import {formatLocalizedMonth, formatTemplate, getAppCopy} from '../../lib/i18n';
+import {useAppStore} from '../../store/useAppStore';
 import type {ReportApiResponse, ReportKey} from '../../types/divtara';
 import {OverlayTopBar} from './OverlayTopBar';
 
 export const ReportOverlay: React.FC<{reportKey: ReportKey}> = ({reportKey}) => {
+  const {state} = useAppStore();
+  const lang = state.language ?? 'en';
+  const copy = getAppCopy(lang);
   const [data, setData] = useState<ReportApiResponse | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
@@ -21,24 +26,25 @@ export const ReportOverlay: React.FC<{reportKey: ReportKey}> = ({reportKey}) => 
     return () => {
       active = false;
     };
-  }, [reportKey]);
+  }, [reportKey, lang]);
 
   const getDayLine = () => {
     if (!data?.timingData || selectedDay === null) {
-      return 'Tap a day.';
+      return copy.reportTapDay;
     }
+    const decLabel = `${formatLocalizedMonth(11, lang, 'short')} ${selectedDay}`;
     if (data.timingData.goodDays.includes(selectedDay)) {
-      return `Dec ${selectedDay}: a good day for this. Go ahead.`;
+      return formatTemplate(copy.reportDayGood, {date: decLabel});
     }
     if (data.timingData.prepareDays.includes(selectedDay)) {
-      return `Dec ${selectedDay}: prepare first, decide a day later.`;
+      return formatTemplate(copy.reportDayPrepare, {date: decLabel});
     }
-    return `Dec ${selectedDay}: neutral. Nothing in the way.`;
+    return formatTemplate(copy.reportDayNeutral, {date: decLabel});
   };
 
   return (
     <>
-      <OverlayTopBar title={data?.title ?? 'Report'} />
+      <OverlayTopBar title={data?.title ?? copy.reportFallbackTitle} />
       {data && (
         <>
           <div className="sec">
@@ -79,24 +85,24 @@ export const ReportOverlay: React.FC<{reportKey: ReportKey}> = ({reportKey}) => 
                 <p className="cs" style={{minHeight: '40px', color: 'var(--ink)'}}>
                   {selectedMonth !== null
                     ? `${data.yearData.months[selectedMonth].code} · ${data.yearData.months[selectedMonth].note}`
-                    : 'Tap a month to see what to do.'}
+                    : copy.reportTapMonth}
                 </p>
                 <div className="legend">
                   <span>
                     <i style={{background: 'var(--p-moksha)'}} />
-                    Reflect
+                    {copy.reportLegendReflect}
                   </span>
                   <span>
                     <i style={{background: 'var(--p-swasthya)'}} />
-                    Build
+                    {copy.reportLegendBuild}
                   </span>
                   <span>
                     <i style={{background: 'var(--p-artha)'}} />
-                    Commit
+                    {copy.reportLegendCommit}
                   </span>
                   <span>
                     <i style={{background: 'var(--p-dharma)'}} />
-                    Move
+                    {copy.reportLegendMove}
                   </span>
                 </div>
               </div>
@@ -139,7 +145,7 @@ export const ReportOverlay: React.FC<{reportKey: ReportKey}> = ({reportKey}) => 
               <div className="card">
                 <div className="ct">{data.timingData.monthLabel}</div>
                 <div className="cal">
-                  {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, idx) => (
+                  {copy.reportWeekdays.map((d, idx) => (
                     <span key={`${d}-${idx}`}>{d}</span>
                   ))}
                   {Array.from({length: data.timingData.startOffset}).map((_, idx) => (
@@ -172,11 +178,11 @@ export const ReportOverlay: React.FC<{reportKey: ReportKey}> = ({reportKey}) => 
                 <div className="legend">
                   <span>
                     <i style={{background: 'var(--p-swasthya-bg)', border: '1px solid var(--p-swasthya)'}} />
-                    Good day
+                    {copy.reportGoodDayLegend}
                   </span>
                   <span>
                     <i style={{background: 'var(--p-artha-bg)', border: '1px solid var(--p-artha)'}} />
-                    Prepare first
+                    {copy.reportPrepareFirstLegend}
                   </span>
                 </div>
               </div>

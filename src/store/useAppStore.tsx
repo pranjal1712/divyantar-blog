@@ -14,7 +14,9 @@ import {
   clearStoredBetaSession,
   getActiveAuthUser,
   getStoredBetaSession,
+  isPhoneExchangeInProgress,
   subscribeBetaSession,
+  subscribePhoneExchangeComplete,
   type ActiveAuthUser,
 } from '../lib/betaSession';
 import {auth, db, ensureAuthPersistence} from '../lib/firebase';
@@ -85,6 +87,7 @@ import type {
   AskState,
   AskStateResponse,
   BirthPlace,
+  CallBirthDetails,
   CallLanguage,
   CallRequestRecord,
   CallTimeWindow,
@@ -566,7 +569,18 @@ interface AppStoreValue {
     windows: CallTimeWindow[];
     language: CallLanguage;
     question: string;
+    topic?: string | null;
+    birthDetails: CallBirthDetails;
   }) => Promise<{ok: true; callRequest: CallRequestRecord} | {ok: false; error: string}>;
+  payAndBookAstrologerCall: (payload: {
+    windows: CallTimeWindow[];
+    language: CallLanguage;
+    question: string;
+    topic?: string | null;
+    birthDetails: CallBirthDetails;
+  }) => Promise<
+    {ok: true; callRequest: CallRequestRecord} | {ok: false; error: string; outcome?: 'cancelled' | 'failed'}
+  >;
   refreshCallRequest: () => Promise<CallRequestRecord | null>;
   enableDailyPushNotifications: () => Promise<{ok: true} | {ok: false; error: string}>;
   dismissDailyPushPrompt: () => void;
@@ -901,9 +915,10 @@ function readStoredLandingQuestion(): string | null {
 }
 
 export const AppStoreProvider: React.FC<{
-  children: React.ReactNode;
+  children?: React.ReactNode;
   initialTab?: TabId;
-}> = ({children, initialTab = 'home'}) => {
+  initialLanguage?: LanguageCode;
+}> = ({children, initialTab = 'home', initialLanguage}) => {
   const initialDraft = readFunnelDraft();
   const [state, setState] = useState<AppState>({
     authReady: false,
@@ -938,7 +953,7 @@ export const AppStoreProvider: React.FC<{
     birthCorrectionsThisMonth: 0,
     birthCorrectionMonthKey: null,
     intakeAnswers: {},
-    language: readStoredLanguage(),
+    language: initialLanguage ?? readStoredLanguage(),
     paid: true,
     booked: false,
     callDone: false,
@@ -1620,6 +1635,10 @@ export const AppStoreProvider: React.FC<{
     const unsubscribe = onAuthStateChanged(
       auth,
       (fbUser) => {
+        if (isPhoneExchangeInProgress()) {
+          // Wait for canonical phone UID exchange to finish so no transient duplicate UID calls fire
+          return;
+        }
         if (fbUser) {
           void resolveSignedInOrOut(getActiveAuthUser());
           return;
@@ -1641,8 +1660,15 @@ export const AppStoreProvider: React.FC<{
 
     const unsubscribeBeta = subscribeBetaSession((session) => {
       if (!active) return;
-      if (auth.currentUser) return;
+      if (isPhoneExchangeInProgress()) return;
+      const activeUser = getActiveAuthUser();
+      if (activeUser && !activeUser.isBetaTokenSession) return;
       void resolveSignedInOrOut(session ? buildBetaAuthUser(session) : null);
+    });
+
+    const unsubscribeExchange = subscribePhoneExchangeComplete(() => {
+      if (!active) return;
+      void resolveSignedInOrOut(getActiveAuthUser());
     });
 
     return () => {
@@ -1650,6 +1676,7 @@ export const AppStoreProvider: React.FC<{
       window.clearTimeout(authTimeoutId);
       unsubscribe();
       unsubscribeBeta();
+      unsubscribeExchange();
     };
   }, []);
 
@@ -2366,10 +2393,10 @@ export const AppStoreProvider: React.FC<{
         if (res.ok) {
           showToast(
             state.language === 'hi'
-              ? 'आपका उत्तर सहेजा गया — अगले जवाब और सटीक होंगे।'
+              ? 'आपका उत्तर सहेजा गया। अगले जवाब और सटीक होंगे।'
               : state.language === 'hinglish'
-                ? 'Saved — agle jawaab aur precise honge.'
-                : 'Saved — future answers will factor this in.'
+                ? 'Saved. Agle jawaab mein yeh dhyan rakha jayega.'
+                : 'Saved. Future answers will factor this in.'
           );
         }
         return {ok: Boolean(res.ok)};
@@ -3161,7 +3188,7 @@ export const AppStoreProvider: React.FC<{
       });
       return res.pack;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to prepare your Clarity Pack.';
+      const msg = err instanceof Error ? err.message : 'Unable to prepare your report.';
       setState((prev) => ({
         ...prev,
         packGenerating: false,
@@ -3216,7 +3243,7 @@ export const AppStoreProvider: React.FC<{
           packGenerating: true,
           packError: null,
         }));
-        showToast('Unlocked. Preparing your Clarity Pack…');
+        showToast('Payment confirmed. Preparing your report…');
 
         // Trigger server-only Clarity Pack pipeline immediately
         await generateUserClarityPack();
@@ -3362,20 +3389,32 @@ export const AppStoreProvider: React.FC<{
       windows: CallTimeWindow[];
       language: CallLanguage;
       question: string;
+      topic?: string | null;
+      birthDetails: CallBirthDetails;
     }): Promise<{ok: true; callRequest: CallRequestRecord} | {ok: false; error: string}> => {
       const user = getActiveAuthUser();
       if (!user) {
-        return {ok: false, error: 'Please sign in first to request a call.'};
+        return {
+          ok: false,
+          error:
+            state.language === 'hi'
+              ? 'कॉल बुक करने के लिए पहले साइन इन करें।'
+              : state.language === 'hinglish'
+                ? 'Call book karne ke liye pehle sign in karein.'
+                : 'Please sign in first to book a call.',
+        };
       }
       try {
         const idToken = await user.getIdToken();
         const res = await api.createCallRequest(
           {
             packId: state.pack?.id ?? null,
-            userName: state.name,
+            userName: payload.birthDetails.name || state.name,
             windows: payload.windows,
             language: payload.language,
             question: payload.question,
+            topic: payload.topic ?? null,
+            birthDetails: payload.birthDetails,
           },
           idToken
         );
@@ -3386,14 +3425,255 @@ export const AppStoreProvider: React.FC<{
           callRequest: res.callRequest,
           booked: true,
         }));
-        showToast('Call request sent. Your guide will confirm a time soon.');
+        const okMsg =
+          state.language === 'hi'
+            ? 'आपका 30 मिनट का सत्र बुक हो गया है।'
+            : state.language === 'hinglish'
+              ? 'Aapka 30-minute session book ho gaya hai.'
+              : 'Your 30-minute session is booked.';
+        showToast(okMsg);
         return {ok: true, callRequest: res.callRequest};
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unable to send call request.';
         return {ok: false, error: msg};
       }
     },
-    [state.pack?.id, state.name, showToast]
+    [state.pack?.id, state.name, state.language, showToast]
+  );
+
+  const payAndBookAstrologerCall = useCallback(
+    async (payload: {
+      windows: CallTimeWindow[];
+      language: CallLanguage;
+      question: string;
+      topic?: string | null;
+      birthDetails: CallBirthDetails;
+    }): Promise<
+      {ok: true; callRequest: CallRequestRecord} | {ok: false; error: string; outcome?: 'cancelled' | 'failed'}
+    > => {
+      const user = getActiveAuthUser();
+      if (!user) {
+        return {
+          ok: false,
+          error:
+            state.language === 'hi'
+              ? 'कॉल बुक करने के लिए पहले साइन इन करें।'
+              : state.language === 'hinglish'
+                ? 'Call book karne ke liye pehle sign in karein.'
+                : 'Please sign in first to book a call.',
+        };
+      }
+      try {
+        const idToken = await user.getIdToken();
+        const visitorKey = state.uid || 'anon';
+        const order = await api.createRazorpayOrder(
+          {
+            productId: 'session_astrologer',
+            callBookingDraft: {
+              windows: payload.windows,
+              language: payload.language,
+              question: payload.question,
+              topic: payload.topic ?? null,
+              userName: payload.birthDetails.name || state.name,
+              packId: state.pack?.id ?? null,
+              birthDetails: payload.birthDetails,
+            },
+          },
+          idToken
+        );
+
+        const {openRazorpayCheckout} = await import('../lib/razorpayCheckout');
+        const openValueInr = Math.round((order.amount || 0) / 100) || 1000;
+        trackAnalyticsEvent('checkout_open', {
+          item_key: 'session_astrologer',
+          value: openValueInr,
+          currency: 'INR',
+        });
+        void api.trackFunnelEvent('checkout_started', visitorKey, idToken).catch(() => {});
+        void api.trackFunnelEvent('checkout_open', visitorKey, idToken).catch(() => {});
+
+        const outcome = await openRazorpayCheckout(order);
+        if (outcome.outcome === 'cancelled') {
+          void api.trackFunnelEvent('payment_failed', visitorKey, idToken).catch(() => {});
+          const msg =
+            state.language === 'hi'
+              ? 'भुगतान पूरा नहीं हुआ। कोई शुल्क नहीं कटा और आपकी जानकारी सुरक्षित है।'
+              : state.language === 'hinglish'
+                ? 'Payment poora nahi hua. Koi charge nahi kata aur aapki details save hain.'
+                : 'Payment was not completed. Nothing was charged and your details are still saved here.';
+          showToast(msg);
+          return {ok: false, error: msg, outcome: 'cancelled'};
+        }
+
+        if (outcome.outcome === 'failed') {
+          void api.trackFunnelEvent('payment_failed', visitorKey, idToken).catch(() => {});
+          const msg =
+            state.language === 'hi'
+              ? 'भुगतान असफल रहा। आपकी जानकारी सुरक्षित है, कृपया फिर से प्रयास करें।'
+              : state.language === 'hinglish'
+                ? 'Payment fail ho gaya. Aapki details save hain, aap phir se try kar sakte hain.'
+                : 'Payment failed. Your details are still saved here so you can try again.';
+          showToast(msg);
+          return {ok: false, error: msg, outcome: 'failed'};
+        }
+
+        try {
+          const verified = await api.verifyRazorpayPayment(outcome.response, idToken);
+          const paidValueInr = verified.purchase?.amountInr ?? openValueInr;
+          const verifiedEventId =
+            verified.metaEventId ||
+            verified.purchase?.razorpayPaymentId ||
+            outcome.response.razorpay_payment_id;
+          trackAnalyticsEvent('payment_success', {
+            item_key: 'session_astrologer',
+            value: paidValueInr,
+            currency: 'INR',
+            ...(verifiedEventId ? {meta_event_id: verifiedEventId} : {}),
+          });
+          void api.trackFunnelEvent('payment_success', visitorKey, idToken).catch(() => {});
+
+          let confirmedCall = verified.callRequest ?? null;
+          if (!confirmedCall) {
+            const latest = await api.getLatestCallRequest(idToken).catch(() => ({callRequest: null}));
+            confirmedCall = latest.callRequest ?? null;
+          }
+          if (!confirmedCall) {
+            const created = await api.createCallRequest(
+              {
+                packId: state.pack?.id ?? null,
+                userName: payload.birthDetails.name || state.name,
+                windows: payload.windows,
+                language: payload.language,
+                question: payload.question,
+                topic: payload.topic ?? null,
+                birthDetails: payload.birthDetails,
+                purchaseId: order.purchaseId,
+                paymentOrderId: order.orderId,
+              },
+              idToken
+            );
+            confirmedCall = created.callRequest;
+          }
+
+          setState((prev) => ({
+            ...prev,
+            callRequest: confirmedCall,
+            booked: true,
+            ...(prev.billingCatalog && verified.state
+              ? {
+                  billingCatalog: {
+                    ...prev.billingCatalog,
+                    state: verified.state,
+                  },
+                }
+              : {}),
+          }));
+          void api
+            .getBillingCatalog(idToken)
+            .then((catalog) => setState((prev) => ({...prev, billingCatalog: catalog})))
+            .catch(() => {});
+
+          const okMsg =
+            state.language === 'hi'
+              ? 'आपका 30 मिनट का सत्र बुक हो गया है। ₹1,000 का भुगतान सफल रहा।'
+              : state.language === 'hinglish'
+                ? 'Aapka 30-minute session book ho gaya hai. ₹1,000 payment confirm ho gaya.'
+                : 'Your 30-minute session is booked. INR 1,000 paid.';
+          showToast(okMsg);
+          return {ok: true, callRequest: confirmedCall};
+        } catch {
+          showToast(
+            state.language === 'hi'
+              ? 'भुगतान की पुष्टि हो रही है...'
+              : state.language === 'hinglish'
+                ? 'Payment confirm ho raha hai...'
+                : 'Confirming your payment...'
+          );
+          const pollDeadline = Date.now() + 60_000;
+          while (Date.now() < pollDeadline) {
+            await new Promise((resolve) => window.setTimeout(resolve, 3000));
+            try {
+              const statusRes = await api.getBillingPurchase(order.purchaseId, idToken);
+              if (statusRes.purchase.status === 'paid') {
+                const paidValueInr = statusRes.purchase.amountInr ?? openValueInr;
+                const fallbackPayEventId =
+                  statusRes.purchase.razorpayPaymentId || outcome.response.razorpay_payment_id;
+                trackAnalyticsEvent('payment_success', {
+                  item_key: 'session_astrologer',
+                  value: paidValueInr,
+                  currency: 'INR',
+                  ...(fallbackPayEventId ? {meta_event_id: fallbackPayEventId} : {}),
+                });
+                void api.trackFunnelEvent('payment_success', visitorKey, idToken).catch(() => {});
+                let confirmedCall = (await api.getLatestCallRequest(idToken).catch(() => ({callRequest: null}))).callRequest;
+                if (!confirmedCall) {
+                  const created = await api.createCallRequest(
+                    {
+                      packId: state.pack?.id ?? null,
+                      userName: payload.birthDetails.name || state.name,
+                      windows: payload.windows,
+                      language: payload.language,
+                      question: payload.question,
+                      topic: payload.topic ?? null,
+                      birthDetails: payload.birthDetails,
+                      purchaseId: order.purchaseId,
+                      paymentOrderId: order.orderId,
+                    },
+                    idToken
+                  );
+                  confirmedCall = created.callRequest;
+                }
+                setState((prev) => ({
+                  ...prev,
+                  callRequest: confirmedCall,
+                  booked: true,
+                }));
+                const okMsg =
+                  state.language === 'hi'
+                    ? 'आपका 30 मिनट का सत्र बुक हो गया है। ₹1,000 का भुगतान सफल रहा।'
+                    : state.language === 'hinglish'
+                      ? 'Aapka 30-minute session book ho gaya hai. ₹1,000 payment confirm ho gaya.'
+                      : 'Your 30-minute session is booked. INR 1,000 paid.';
+                showToast(okMsg);
+                return {ok: true, callRequest: confirmedCall};
+              }
+              if (statusRes.purchase.status === 'failed') {
+                void api.trackFunnelEvent('payment_failed', visitorKey, idToken).catch(() => {});
+                const failMsg =
+                  state.language === 'hi'
+                    ? 'भुगतान असफल रहा। आपकी जानकारी सुरक्षित है, कृपया फिर से प्रयास करें।'
+                    : state.language === 'hinglish'
+                      ? 'Payment fail ho gaya. Aapki details save hain, aap phir se try kar sakte hain.'
+                      : 'Payment failed. Your details are still saved here so you can try again.';
+                showToast(failMsg);
+                return {ok: false, error: failMsg, outcome: 'failed'};
+              }
+            } catch {
+              // Keep polling until deadline
+            }
+          }
+          const pendingMsg =
+            state.language === 'hi'
+              ? 'भुगतान की पुष्टि में थोड़ा समय लग रहा है। कुछ देर बाद दोबारा देखें।'
+              : state.language === 'hinglish'
+                ? 'Payment confirmation mein thoda samay lag raha hai. Thodi der baad dobara dekhein.'
+                : 'Payment confirmation is still pending. Please check back in a moment.';
+          showToast(pendingMsg);
+          return {ok: false, error: pendingMsg, outcome: 'failed'};
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : state.language === 'hi'
+              ? 'अभी भुगतान शुरू नहीं हो सका। आपकी जानकारी सुरक्षित है, कृपया फिर से प्रयास करें।'
+              : state.language === 'hinglish'
+                ? 'Abhi payment start nahi ho saka. Aapki details save hain, aap phir se try kar sakte hain.'
+                : 'Unable to start payment right now. Your details are saved so you can try again.';
+        return {ok: false, error: msg, outcome: 'failed'};
+      }
+    },
+    [state.pack?.id, state.name, state.uid, state.language, showToast]
   );
 
   const refreshCallRequest = useCallback(async (): Promise<CallRequestRecord | null> => {
@@ -6203,12 +6483,16 @@ export const AppStoreProvider: React.FC<{
                 verified.subscription?.amountInr ??
                 BILLING_CATALOG_ITEMS[itemKey]?.priceInr ??
                 (planKey === 'FAMILY' ? 599 : 299);
+              const subPurchaseEventId =
+                verified.metaPurchaseEventId || outcome.response.razorpay_payment_id;
               trackAnalyticsEvent('subscribe_success', {
                 item_key: itemKey,
                 plan_key: planKey.toLowerCase(),
                 value: subValueInr,
                 currency: 'INR',
+                is_first_charge: verified.isFirstCharge ?? true,
                 ...(verified.metaEventId ? {meta_event_id: verified.metaEventId} : {}),
+                ...(subPurchaseEventId ? {meta_purchase_event_id: subPurchaseEventId} : {}),
               });
               const toastMsg = verified.message || `${subOrder.description} active.`;
               setState((prev) => ({
@@ -6242,12 +6526,17 @@ export const AppStoreProvider: React.FC<{
                       BILLING_CATALOG_ITEMS[itemKey]?.priceInr ??
                       (planKey === 'FAMILY' ? 599 : 299);
                     const fallbackSubEventId = `subscribe_${subStatus.subscription.razorpaySubscriptionId}_${outcome.response.razorpay_payment_id || 'init'}`;
+                    const fallbackPurchaseEventId =
+                      outcome.response.razorpay_payment_id ||
+                      subStatus.subscription.razorpaySubscriptionId;
                     trackAnalyticsEvent('subscribe_success', {
                       item_key: itemKey,
                       plan_key: planKey.toLowerCase(),
                       value: subValueInr,
                       currency: 'INR',
+                      is_first_charge: true,
                       meta_event_id: fallbackSubEventId,
+                      meta_purchase_event_id: fallbackPurchaseEventId,
                     });
                     const catalog = await api.getBillingCatalog(idToken).catch(() => null);
                     if (catalog) {
@@ -6322,14 +6611,19 @@ export const AppStoreProvider: React.FC<{
           try {
             const verified = await api.verifyRazorpayPayment(outcome.response, idToken);
             const paidValueInr =
-              Math.round((order.amount || 0) / 100) ||
-              BILLING_CATALOG_ITEMS[itemKey]?.priceInr ||
-              0;
+              verified.purchase?.amountInr ??
+              (Math.round((order.amount || 0) / 100) ||
+                BILLING_CATALOG_ITEMS[itemKey]?.priceInr ||
+                0);
+            const verifiedEventId =
+              verified.metaEventId ||
+              verified.purchase?.razorpayPaymentId ||
+              outcome.response.razorpay_payment_id;
             trackAnalyticsEvent('payment_success', {
               item_key: itemKey,
               value: paidValueInr,
               currency: 'INR',
-              ...(verified.metaEventId ? {meta_event_id: verified.metaEventId} : {}),
+              ...(verifiedEventId ? {meta_event_id: verifiedEventId} : {}),
             });
             const toastMsg = verified.message || `${order.description} unlocked.`;
             setState((prev) => ({
@@ -6363,17 +6657,17 @@ export const AppStoreProvider: React.FC<{
                 const statusRes = await api.getBillingPurchase(order.purchaseId, idToken);
                 if (statusRes.purchase.status === 'paid') {
                   const paidValueInr =
-                    Math.round((order.amount || 0) / 100) ||
-                    BILLING_CATALOG_ITEMS[itemKey]?.priceInr ||
-                    0;
-                  const fallbackPayEventId = statusRes.purchase.razorpayPaymentId
-                    ? `purchase_${statusRes.purchase.razorpayPaymentId}`
-                    : `purchase_${outcome.response.razorpay_payment_id}`;
+                    statusRes.purchase.amountInr ??
+                    (Math.round((order.amount || 0) / 100) ||
+                      BILLING_CATALOG_ITEMS[itemKey]?.priceInr ||
+                      0);
+                  const fallbackPayEventId =
+                    statusRes.purchase.razorpayPaymentId || outcome.response.razorpay_payment_id;
                   trackAnalyticsEvent('payment_success', {
                     item_key: itemKey,
                     value: paidValueInr,
                     currency: 'INR',
-                    meta_event_id: fallbackPayEventId,
+                    ...(fallbackPayEventId ? {meta_event_id: fallbackPayEventId} : {}),
                   });
                   const catalog = await api.getBillingCatalog(idToken).catch(() => null);
                   if (catalog) {
@@ -6487,7 +6781,9 @@ export const AppStoreProvider: React.FC<{
         showToast(
           state.language === 'hi'
             ? `${input.name} परिवार में जुड़ गए।`
-            : `${input.name} added to your Parivaar.`
+            : state.language === 'hinglish'
+              ? `${input.name} aapke Parivaar mein jud gaye.`
+              : `${input.name} added to your family.`
         );
         return {ok: true};
       } catch (err) {
@@ -6686,6 +6982,7 @@ export const AppStoreProvider: React.FC<{
         toggleClarityPackStep,
         submitSectionFeedback,
         submitCallRequest,
+        payAndBookAstrologerCall,
         refreshCallRequest,
         enableDailyPushNotifications,
         dismissDailyPushPrompt,

@@ -422,12 +422,12 @@ describe('Language detection, Ask reply-language matching, and Hinglish/Hindi sa
       'Aapka Moon sign Pisces hai'
     );
     expect(formatChartPeriodLine('main', 'Venus', 'May 2027', '', 'hinglish')).toBe(
-      'Current life period: Venus, May 2027 tak'
+      'Abhi ki main dasha: Venus, May 2027 tak'
     );
     expect(formatChartPeriodLine('main', 'Venus', 'May 2027', '', 'en')).toBe(
       'Current life period: Venus, until May 2027'
     );
-    expect(formatChartPeriodLine('main', 'Venus', 'May 2027', '', 'hi')).toContain('May 2027 तक');
+    expect(formatChartPeriodLine('main', 'Venus', 'May 2027', '', 'hi')).toContain('मई 2027 तक');
 
     // Extensibility registry includes upcoming Indian languages
     const registryCodes = LANGUAGE_REGISTRY.map((l) => l.code);

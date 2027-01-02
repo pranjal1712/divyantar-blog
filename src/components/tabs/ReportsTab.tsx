@@ -2,7 +2,13 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api} from '../../lib/api';
 import {getActiveAuthUser} from '../../lib/betaSession';
 import {getFirstName, normalizeSingleProfileId} from '../../lib/homeProfileHelpers';
-import {getDayVerdictLabel} from '../../lib/i18n';
+import {
+  formatTemplate,
+  getAppCopy,
+  getDayVerdictLabel,
+  localizeDateString,
+  localizePlanetName,
+} from '../../lib/i18n';
 import {useAppStore} from '../../store/useAppStore';
 import type {
   DailyCheckInValue,
@@ -17,31 +23,22 @@ type ReportViewMode = 'hub' | 'yearly' | 'monthly' | 'daily' | 'couple';
 
 const STATUS_STYLE: Record<
   WindowStatusKey,
-  {color: string; bg: string; border: string; label: string; labelEn: string; labelHi: string}
+  {color: string; bg: string; border: string}
 > = {
   good: {
     color: '#4FCB8A',
     bg: 'rgba(79, 203, 138, 0.16)',
     border: 'rgba(79, 203, 138, 0.42)',
-    label: 'Achha samay',
-    labelEn: 'Supportive',
-    labelHi: 'अच्छा समय',
   },
   prepare: {
     color: '#F0B44C',
     bg: 'rgba(240, 180, 76, 0.16)',
     border: 'rgba(240, 180, 76, 0.42)',
-    label: 'Taiyaari',
-    labelEn: 'Prepare',
-    labelHi: 'तैयारी',
   },
   careful: {
     color: '#E5484D',
     bg: 'rgba(229, 72, 77, 0.16)',
     border: 'rgba(229, 72, 77, 0.42)',
-    label: 'Sambhal kar',
-    labelEn: 'Careful',
-    labelHi: 'संभल कर',
   },
 };
 
@@ -81,7 +78,19 @@ function buildSmoothRoadSegments(
   return segments;
 }
 
-export const ReportsTab: React.FC = () => {
+export interface ReportsTabProps {
+  initialView?: ReportViewMode;
+  initialDaily?: DailyReportPayload | null;
+  initialMonthly?: MonthlyReportPayload | null;
+  initialYearly?: YearlyReportPayload | null;
+}
+
+export const ReportsTab: React.FC<ReportsTabProps> = ({
+  initialView = 'hub',
+  initialDaily = null,
+  initialMonthly = null,
+  initialYearly = null,
+}) => {
   const {
     state,
     initials,
@@ -92,10 +101,10 @@ export const ReportsTab: React.FC = () => {
     showToast,
     setSelectedProfileId,
   } = useAppStore();
-  const isHi = state.language === 'hi';
-  const isHinglish = state.language === 'hinglish';
+  const lang = state.language ?? 'en';
+  const copy = getAppCopy(lang);
 
-  const [view, setViewState] = useState<ReportViewMode>('hub');
+  const [view, setViewState] = useState<ReportViewMode>(initialView);
   const setView = useCallback((nextView: ReportViewMode) => {
     setViewState((prev) => {
       if (prev === 'hub' && nextView !== 'hub' && typeof window !== 'undefined') {
@@ -126,9 +135,9 @@ export const ReportsTab: React.FC = () => {
 
   const [monthOffset, setMonthOffset] = useState<0 | 1>(0);
 
-  const [daily, setDaily] = useState<DailyReportPayload | null>(null);
-  const [monthly, setMonthly] = useState<MonthlyReportPayload | null>(null);
-  const [yearly, setYearly] = useState<YearlyReportPayload | null>(null);
+  const [daily, setDaily] = useState<DailyReportPayload | null>(initialDaily);
+  const [monthly, setMonthly] = useState<MonthlyReportPayload | null>(initialMonthly);
+  const [yearly, setYearly] = useState<YearlyReportPayload | null>(initialYearly);
   const [reminders, setReminders] = useState<ReportRemindersState>({
     dailyMorning: true,
     monthlyReview: true,
@@ -158,20 +167,24 @@ export const ReportsTab: React.FC = () => {
   const dailyReqRef = useRef(0);
   const monthlyReqRef = useRef(0);
   const yearlyReqRef = useRef(0);
+  const isFirstCacheEffectRef = useRef(true);
 
   const billingState = state.billingCatalog?.state;
   const activeYear = useMemo(() => {
     const now = new Date();
-    // From October onward, plan for the upcoming calendar year (e.g. 2027)
     return now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear();
   }, []);
 
-  // Clear previously rendered profile's reports immediately when switching profiles
+  // Clear previously rendered reports immediately when switching profiles OR language
   useEffect(() => {
+    if (isFirstCacheEffectRef.current) {
+      isFirstCacheEffectRef.current = false;
+      return;
+    }
     setDaily(null);
     setMonthly(null);
     setYearly(null);
-  }, [profileId]);
+  }, [profileId, lang]);
 
   const loadDaily = useCallback(async () => {
     const user = getActiveAuthUser();
@@ -180,7 +193,7 @@ export const ReportsTab: React.FC = () => {
     setLoadingDaily(true);
     try {
       const idToken = await user.getIdToken();
-      const res = await api.getDailyReport({profileId, language: state.language}, idToken);
+      const res = await api.getDailyReport({profileId, language: lang}, idToken);
       if (reqId === dailyReqRef.current) {
         setDaily(res);
       }
@@ -191,7 +204,7 @@ export const ReportsTab: React.FC = () => {
         setLoadingDaily(false);
       }
     }
-  }, [profileId, state.language]);
+  }, [profileId, lang]);
 
   const loadMonthly = useCallback(async () => {
     const user = getActiveAuthUser();
@@ -201,7 +214,7 @@ export const ReportsTab: React.FC = () => {
     try {
       const idToken = await user.getIdToken();
       const res = await api.getMonthlyReport(
-        {profileId, monthOffset, language: state.language},
+        {profileId, monthOffset, language: lang},
         idToken
       );
       if (reqId === monthlyReqRef.current) {
@@ -214,7 +227,7 @@ export const ReportsTab: React.FC = () => {
         setLoadingMonthly(false);
       }
     }
-  }, [profileId, monthOffset, state.language]);
+  }, [profileId, monthOffset, lang]);
 
   const loadYearly = useCallback(async () => {
     const user = getActiveAuthUser();
@@ -224,7 +237,7 @@ export const ReportsTab: React.FC = () => {
     try {
       const idToken = await user.getIdToken();
       const res = await api.getYearlyReport(
-        {profileId, year: activeYear, language: state.language},
+        {profileId, year: activeYear, language: lang},
         idToken
       );
       if (reqId === yearlyReqRef.current) {
@@ -237,9 +250,8 @@ export const ReportsTab: React.FC = () => {
         setLoadingYearly(false);
       }
     }
-  }, [profileId, activeYear, state.language]);
+  }, [profileId, activeYear, lang]);
 
-  // Load daily preview + reminders on mount / profile change
   useEffect(() => {
     void loadDaily();
     const user = getActiveAuthUser();
@@ -251,7 +263,6 @@ export const ReportsTab: React.FC = () => {
       .catch(() => {});
   }, [loadDaily]);
 
-  // Lazy load monthly / yearly when opened or when billing unlocks change
   useEffect(() => {
     if (view === 'monthly') {
       void loadMonthly();
@@ -276,16 +287,10 @@ export const ReportsTab: React.FC = () => {
       const idToken = await user.getIdToken();
       await api.saveDailyReportCheckIn({value, dateIst: daily?.dateIst}, idToken);
       showToast(
-        value === 'matched'
-          ? isHi
-            ? 'शाम का चेक-इन सेव हो गया — आज का दिन मेल खाया।'
-            : 'Saved — today matched your timing note.'
-          : isHi
-            ? 'शाम का चेक-इन सेव हो गया — हम इसे ध्यान में रखेंगे।'
-            : 'Saved — noted for your monthly review.'
+        value === 'matched' ? copy.reportsCheckInSavedMatched : copy.reportsCheckInSavedOther
       );
     } catch {
-      showToast('Could not save check-in right now.');
+      showToast(copy.reportsCheckInSaveError);
     } finally {
       setSavingCheckIn(false);
     }
@@ -303,7 +308,6 @@ export const ReportsTab: React.FC = () => {
       const updated = await api.saveReportReminders({[key]: nextVal}, idToken);
       setReminders(updated);
     } catch {
-      // revert on failure
       setReminders((prev) => ({...prev, [key]: !nextVal}));
     }
   };
@@ -330,7 +334,18 @@ export const ReportsTab: React.FC = () => {
     return {pts, segments: buildSmoothRoadSegments(pts)};
   }, [yearly?.roadMonths]);
 
-  const statusText = (s: WindowStatusKey) => getDayVerdictLabel(s, state.language);
+  const statusText = (s: WindowStatusKey) => getDayVerdictLabel(s, lang);
+
+  const mainHeading =
+    view === 'hub'
+      ? copy.reportsHubTitle
+      : view === 'yearly'
+        ? formatTemplate(copy.reportsYearlyHeading, {year: activeYear})
+        : view === 'monthly'
+          ? copy.reportsMonthlyHeading
+          : view === 'couple'
+            ? copy.reportsCoupleHeading
+            : copy.reportsDailyHeading;
 
   return (
     <div
@@ -342,7 +357,6 @@ export const ReportsTab: React.FC = () => {
         color: '#F7F4EC',
       }}
     >
-      {/* Left-aligned >=44px Back button on every inner report view */}
       {view !== 'hub' && (
         <div style={{display: 'flex', alignItems: 'center', justifyContent: 'flex-start'}}>
           <button
@@ -351,12 +365,12 @@ export const ReportsTab: React.FC = () => {
             onClick={() => setView('hub')}
             data-testid="reports-back-hub-btn"
           >
-            ← {isHi ? 'वापस' : 'Back'}
+            ← {copy.back}
           </button>
         </div>
       )}
 
-      {/* Header + Planning philosophy */}
+      {/* Header */}
       <div
         style={{
           display: 'flex',
@@ -377,11 +391,7 @@ export const ReportsTab: React.FC = () => {
               marginBottom: '4px',
             }}
           >
-            {isHi
-              ? 'रिपोर्ट्स · दैनिक · मासिक · वार्षिक · कपल'
-              : isHinglish
-                ? 'Reports · Daily · Monthly · Yearly · Couple'
-                : 'Reports · Daily · Monthly · Yearly · Couple'}
+            {copy.reportsEyebrow}
           </div>
           <h1
             style={{
@@ -393,49 +403,17 @@ export const ReportsTab: React.FC = () => {
               color: '#F7F4EC',
             }}
           >
-            {view === 'hub'
-              ? isHi
-                ? 'आपकी समय रिपोर्ट्स'
-                : isHinglish
-                  ? 'Aapki timing reports'
-                  : 'Your Reports'
-              : view === 'yearly'
-                ? isHi
-                  ? `${activeYear} का वार्षिक नक्शा`
-                  : isHinglish
-                    ? `${activeYear} ka Yearly Report`
-                    : `${activeYear} Yearly Report`
-                : view === 'monthly'
-                  ? isHi
-                    ? 'मासिक समीक्षा'
-                    : isHinglish
-                      ? 'Monthly Review'
-                      : 'Monthly Review'
-                  : view === 'couple'
-                    ? isHi
-                      ? 'हम दोनों — कपल रिपोर्ट'
-                      : isHinglish
-                        ? 'Hum dono — Couple Report'
-                        : 'Couple Report'
-                    : isHi
-                      ? 'आज का दैनिक नोट'
-                      : isHinglish
-                        ? 'Aaj ka Daily Report'
-                        : 'Daily Report'}
+            {mainHeading}
           </h1>
           <p style={{margin: '6px 0 0', fontSize: '13px', color: '#A7B0C6', lineHeight: 1.45}}>
-            {isHi
-              ? 'रोज़ का साफ नोट, मासिक समीक्षा, वार्षिक नक्शा और कपल रिपोर्ट — आपकी कुंडली के अनुसार।'
-              : isHinglish
-                ? 'Roz ka saaf note, monthly review, yearly naksha aur couple report — aapke chart se.'
-                : 'Your daily note, monthly review, yearly map, and couple reading — all from your chart.'}
+            {copy.reportsHubSub}
           </p>
         </div>
         <button
           type="button"
           className="v3-avatar-chip"
           data-testid="reports-avatar-btn"
-          aria-label={isHi ? 'प्रोफ़ाइल खोलें' : 'Open profile'}
+          aria-label={copy.openProfileAria}
           onClick={() => setTab('more')}
         >
           {(initials || (state.name || 'D').slice(0, 1)).slice(0, 2).toUpperCase()}
@@ -465,7 +443,7 @@ export const ReportsTab: React.FC = () => {
             flexShrink: 0,
           }}
         >
-          {isHi ? 'आप' : 'You'}
+          {copy.you}
         </button>
 
         {familyMembers.map((m) => {
@@ -513,7 +491,7 @@ export const ReportsTab: React.FC = () => {
             flexShrink: 0,
           }}
         >
-          + {isHi ? 'परिवार' : 'Parivaar'}
+          {copy.reportsAddFamilyChip}
         </button>
       </div>
 
@@ -551,7 +529,7 @@ export const ReportsTab: React.FC = () => {
                   color: '#F2A93B',
                 }}
               >
-                {isHi ? 'वार्षिक योजना' : 'Annual Plan'}
+                {copy.reportsAnnualEyebrow}
               </span>
               <span
                 style={{
@@ -566,12 +544,8 @@ export const ReportsTab: React.FC = () => {
                 }}
               >
                 {billingState?.unlockedReports?.yearly
-                  ? isHi
-                    ? 'अनलॉक्ड'
-                    : 'Unlocked'
-                  : isHi
-                    ? 'प्रीव्यू मुफ़्त · पूरा ₹399'
-                    : 'Preview free · Full ₹399'}
+                  ? copy.unlocked
+                  : copy.reportsPreviewFreeYearly}
               </span>
             </div>
             <div
@@ -581,18 +555,10 @@ export const ReportsTab: React.FC = () => {
                 fontWeight: 600,
               }}
             >
-              {isHi
-                ? `${activeYear} वार्षिक मार्ग और निर्णय कैलेंडर`
-                : isHinglish
-                  ? `${activeYear} Yearly Road & Kab Kya Karein`
-                  : `${activeYear} Yearly Road & Decision Calendar`}
+              {formatTemplate(copy.reportsYearlyCardTitle, {year: activeYear})}
             </div>
             <div style={{fontSize: '13px', color: '#CFD6EA', lineHeight: 1.45}}>
-              {isHi
-                ? '12 महीनों का समय वक्र, सबसे बड़ा बदलाव और करियर, रिश्ते व पैसे के सबसे अच्छे महीने।'
-                : isHinglish
-                  ? '12 mahinon ka timing curve, sabse bada shift aur Career, Rishte aur Paise ke best mahine.'
-                  : 'Your 12-month timing curve, biggest planetary shift, and best months for Career, Love & Money.'}
+              {copy.reportsYearlyCardSub}
             </div>
           </button>
 
@@ -627,7 +593,7 @@ export const ReportsTab: React.FC = () => {
                   color: '#4FCB8A',
                 }}
               >
-                {isHi ? 'मासिक समीक्षा' : 'Monthly Review'}
+                {copy.reportsMonthlyEyebrow}
               </span>
               <span
                 style={{
@@ -639,7 +605,7 @@ export const ReportsTab: React.FC = () => {
                   color: '#4FCB8A',
                 }}
               >
-                {isHi ? 'यह महीना मुफ़्त · अगला Plus में' : 'This month free · Next in Plus'}
+                {copy.reportsThisMonthFreeNextPlus}
               </span>
             </div>
             <div
@@ -649,16 +615,14 @@ export const ReportsTab: React.FC = () => {
                 fontWeight: 600,
               }}
             >
-              Monthly Scorecard &amp; Key Dates
+              {copy.reportsMonthlyCardTitle}
             </div>
             <div style={{fontSize: '13px', color: '#CFD6EA', lineHeight: 1.45}}>
-              {isHi
-                ? '5 क्षेत्रों का स्कोरकार्ड, खास तारीख़ों का कैलेंडर, 3 मासिक लक्ष्य और पिछले महीने का फीडबैक।'
-                : 'Scorecard across all 5 areas, key-dates calendar, 3 monthly goals, and last month check-in review.'}
+              {copy.reportsMonthlyCardSub}
             </div>
           </button>
 
-          {/* 3. Daily Stand-up Card (Free forever) */}
+          {/* 3. Daily Card */}
           <button
             type="button"
             onClick={() => setView('daily')}
@@ -689,7 +653,7 @@ export const ReportsTab: React.FC = () => {
                   color: '#C7B8FF',
                 }}
               >
-                {isHi ? 'दैनिक चेक-इन' : 'Daily Stand-up'}
+                {copy.reportsDailyEyebrow}
               </span>
               <span
                 style={{
@@ -701,7 +665,7 @@ export const ReportsTab: React.FC = () => {
                   color: '#4FCB8A',
                 }}
               >
-                {isHi ? 'हमेशा मुफ़्त' : 'Free forever'}
+                {copy.reportsFreeForever}
               </span>
             </div>
             <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '10px'}}>
@@ -712,7 +676,9 @@ export const ReportsTab: React.FC = () => {
                   fontWeight: 600,
                 }}
               >
-                {daily ? `${daily.dateHuman} · ${daily.score}/100` : "Today's Daily Report"}
+                {daily
+                  ? `${localizeDateString(daily.dateHuman, lang)} · ${daily.score}/100`
+                  : copy.reportsDailyCardFallbackTitle}
               </div>
               {daily && (
                 <span
@@ -727,14 +693,11 @@ export const ReportsTab: React.FC = () => {
               )}
             </div>
             <div style={{fontSize: '13px', color: '#CFD6EA', lineHeight: 1.45}}>
-              {daily?.headline ||
-                (isHi
-                  ? 'आज का संकेत, क्या करें / क्या टालें, क्षेत्र अनुसार स्थिति और शाम का चेक-इन।'
-                  : "Today's verdict, Do / Avoid, by area, and evening check-in.")}
+              {daily?.headline || copy.reportsDailyCardFallbackSub}
             </div>
           </button>
 
-          {/* 4. Couple Report Card — C2: only unlock/show full Couple card when a partner/spouse exists */}
+          {/* 4. Couple Card */}
           {(() => {
             const hasPartner = familyMembers.some((m) =>
               ['partner', 'spouse', 'wife', 'husband'].includes(String(m.relation ?? '').toLowerCase())
@@ -773,7 +736,7 @@ export const ReportsTab: React.FC = () => {
                       color: '#F2A93B',
                     }}
                   >
-                    {isHi ? 'हम दोनों' : isHinglish ? 'Us two' : 'Us two'}
+                    {copy.reportsCoupleEyebrow}
                   </span>
                   {hasPartner && (
                     <span
@@ -786,7 +749,7 @@ export const ReportsTab: React.FC = () => {
                         color: '#F2A93B',
                       }}
                     >
-                      {isHi ? 'प्रीव्यू मुफ़्त · पूरा ₹499' : 'Preview free · Full ₹499'}
+                      {copy.reportsPreviewFreeCouple}
                     </span>
                   )}
                 </div>
@@ -798,29 +761,13 @@ export const ReportsTab: React.FC = () => {
                   }}
                 >
                   {hasPartner
-                    ? isHi
-                      ? 'हम दोनों · अष्टकूट मिलान और साझा समय'
-                      : isHinglish
-                        ? 'Us two · Guna Milan aur saath ka samay'
-                        : 'Us two · Guna Milan & shared windows'
-                    : isHi
-                      ? 'हम दोनों अनलॉक करने के लिए अपने पार्टनर को जोड़ें'
-                      : isHinglish
-                        ? 'Us two unlock karne ke liye apne partner ko add karein'
-                        : 'Add your partner to unlock Us two'}
+                    ? copy.reportsCoupleCardTitleWithPartner
+                    : copy.reportsCoupleCardTitleNoPartner}
                 </div>
                 <div style={{fontSize: '13px', color: '#CFD6EA', lineHeight: 1.45}}>
                   {hasPartner
-                    ? isHi
-                      ? 'पार्टनर या जीवनसाथी के साथ 8-कूट मिलान, ताकत, ध्यान रखने योग्य बातें और साथ के अच्छे महीने।'
-                      : isHinglish
-                        ? 'Partner ke saath simple Guna Milan, strengths, watch points aur saath ke achhe mahine.'
-                        : 'Plain-language Guna Milan breakdown, strengths, watch points, and good windows together.'
-                    : isHi
-                      ? 'पार्टनर का जन्म विवरण जोड़ने के बाद मिलान और साझा समय रिपोर्ट खुलती है।'
-                      : isHinglish
-                        ? 'Partner ki birth details add karne ke baad Guna Milan aur shared timing report khulegi.'
-                        : 'Add your partner or spouse in Family to view compatibility and shared timing windows.'}
+                    ? copy.reportsCoupleCardSubWithPartner
+                    : copy.reportsCoupleCardSubNoPartner}
                 </div>
               </button>
             );
@@ -829,27 +776,15 @@ export const ReportsTab: React.FC = () => {
           {/* Reminder Toggles */}
           <div style={cardStyle} data-testid="report-reminders-card">
             <div style={{fontSize: '13px', fontWeight: 700, marginBottom: '10px', color: '#F7F4EC'}}>
-              {isHi ? 'रिपोर्ट रिमाइंडर' : 'Report Reminders'}
+              {copy.reportsRemindersHeading}
             </div>
             <div style={{display: 'grid', gap: '10px'}}>
               {(
                 [
-                  {
-                    key: 'dailyMorning',
-                    label: isHi ? 'सुबह की दैनिक रिपोर्ट (7:30 AM)' : 'Daily morning stand-up (7:30 AM)',
-                  },
-                  {
-                    key: 'eveningCheckIn',
-                    label: isHi ? 'शाम का चेक-इन (Matched / Not really)' : 'Evening check-in prompt (8:00 PM)',
-                  },
-                  {
-                    key: 'monthlyReview',
-                    label: isHi ? 'हर महीने की 1 तारीख को मासिक समीक्षा' : 'Monthly review on the 1st',
-                  },
-                  {
-                    key: 'yearlyShift',
-                    label: isHi ? 'बड़े ग्रह परिवर्तन की सूचना' : 'Major yearly shift alerts',
-                  },
+                  {key: 'dailyMorning', label: copy.reportsReminderDaily},
+                  {key: 'eveningCheckIn', label: copy.reportsReminderEvening},
+                  {key: 'monthlyReview', label: copy.reportsReminderMonthly},
+                  {key: 'yearlyShift', label: copy.reportsReminderYearly},
                 ] as const
               ).map((item) => {
                 const enabled = Boolean(reminders[item.key]);
@@ -919,13 +854,15 @@ export const ReportsTab: React.FC = () => {
       {view === 'yearly' && (
         <div style={{display: 'grid', gap: '14px', minWidth: 0, maxWidth: '100%'}} data-testid="yearly-report-view">
           {loadingYearly && !yearly ? (
-            <div style={cardStyle}>Loading {activeYear} road...</div>
+            <div style={cardStyle}>
+              {formatTemplate(copy.reportsLoadingYearly, {year: activeYear})}
+            </div>
           ) : yearly ? (
             <>
               {/* 1. Yearly One Line */}
               <div style={cardStyle} data-testid="yearly-one-line-card">
                 <div style={{fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.09em', color: '#F2A93B', fontWeight: 700}}>
-                  {isHi ? `${yearly.year} एक पंक्ति में` : isHinglish ? `${yearly.year} ek line mein` : `${yearly.year} in one line`}
+                  {formatTemplate(copy.reportsYearInOneLine, {year: yearly.year})}
                 </div>
                 <div style={{fontFamily: 'var(--serif)', fontSize: '18px', lineHeight: 1.4, color: '#FBF5E6', marginTop: '5px'}}>
                   {yearly.bestWindowLine}
@@ -936,7 +873,7 @@ export const ReportsTab: React.FC = () => {
               <div style={cardStyle} data-testid="yearly-at-a-glance-card">
                 <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px'}}>
                   <div style={{fontSize: '14px', fontWeight: 700}}>
-                    {isHi ? `${yearly.year} एक नज़र में` : isHinglish ? `${yearly.year} ek nazar mein` : `${yearly.year} at a glance`}
+                    {formatTemplate(copy.reportsYearAtAGlance, {year: yearly.year})}
                   </div>
                   <span style={{fontSize: '11px', color: '#A7B0C6'}}>{yearly.profileName}</span>
                 </div>
@@ -945,7 +882,7 @@ export const ReportsTab: React.FC = () => {
                   viewBox="0 0 340 126"
                   style={{width: '100%', height: 'auto', display: 'block'}}
                   role="img"
-                  aria-label="Yearly timing road"
+                  aria-label={formatTemplate(copy.reportsYearAtAGlance, {year: yearly.year})}
                   data-testid="yearly-road-svg"
                 >
                   <line x1="16" y1="30" x2="324" y2="30" stroke="rgba(79,203,138,0.15)" strokeDasharray="3 4" />
@@ -984,14 +921,14 @@ export const ReportsTab: React.FC = () => {
                           fontSize="8.5"
                           fill="#A7B0C6"
                         >
-                          {pt.monthLabel}
+                          {localizeDateString(pt.monthLabel, lang)}
                         </text>
                       </g>
                     );
                   })}
                 </svg>
 
-                {/* Strict 3-word legend */}
+                {/* Strict 3-status legend */}
                 <div style={{display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '8px', fontSize: '11px', color: '#CFD6EA'}}>
                   {(['good', 'prepare', 'careful'] as WindowStatusKey[]).map((st) => (
                     <span key={st} style={{display: 'inline-flex', alignItems: 'center', gap: '5px'}}>
@@ -1010,10 +947,10 @@ export const ReportsTab: React.FC = () => {
                 </div>
               </div>
 
-              {/* 3. Quarter by Quarter (Kab kya karein) */}
+              {/* 3. Quarter by Quarter */}
               <div style={cardStyle} data-testid="yearly-quarter-by-quarter-card">
                 <div style={{fontSize: '14px', fontWeight: 700, marginBottom: '10px'}}>
-                  {isHi ? 'तिमाही दर तिमाही · कब क्या करें' : isHinglish ? 'Quarter by quarter · Kab kya karein' : 'Quarter by quarter'}
+                  {copy.reportsQuarterByQuarter}
                 </div>
                 <div style={{display: 'grid', gap: '10px'}}>
                   {yearly.kabKyaKarein.map((row, idx) => {
@@ -1034,7 +971,7 @@ export const ReportsTab: React.FC = () => {
                       >
                         <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px'}}>
                           <span style={{fontSize: '12px', fontWeight: 700, color: '#F7F4EC'}}>
-                            {`Q${idx + 1} · ${row.monthRange}`}
+                            {`Q${idx + 1} · ${localizeDateString(row.monthRange, lang)}`}
                           </span>
                           <span
                             style={{
@@ -1046,15 +983,11 @@ export const ReportsTab: React.FC = () => {
                               color: st.color,
                             }}
                           >
-                            {row.statusLabel}
+                            {statusText(row.status)}
                           </span>
                         </div>
                         <div style={{fontSize: '13px', color: '#CFD6EA', lineHeight: 1.45}}>
-                          {locked
-                            ? isHi
-                              ? 'पूरी वार्षिक रिपोर्ट में अनलॉक करें (₹399)'
-                              : 'Unlock in the full Yearly Report (₹399) to see exact guidance for this phase.'
-                            : row.action}
+                          {locked ? copy.reportsYearlyLockedQuarterHint : row.action}
                         </div>
                       </div>
                     );
@@ -1081,10 +1014,11 @@ export const ReportsTab: React.FC = () => {
                     }}
                   >
                     {unlockingYearly
-                      ? 'Unlocking...'
-                      : isHi
-                        ? `पूरी ${yearly.year} रिपोर्ट अनलॉक करें · ₹${yearly.priceInr}`
-                        : `Unlock full ${yearly.year} Yearly Report · ₹${yearly.priceInr}`}
+                      ? copy.reportsUnlockingBtn
+                      : formatTemplate(copy.reportsUnlockYearlyBtn, {
+                          year: yearly.year,
+                          price: yearly.priceInr,
+                        })}
                   </button>
                 )}
               </div>
@@ -1092,10 +1026,10 @@ export const ReportsTab: React.FC = () => {
               {/* Yearly Theme / Biggest Shift */}
               <div style={cardStyle}>
                 <div style={{fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#F2A93B', fontWeight: 700}}>
-                  {isHi ? 'साल का मुख्य विषय' : 'Theme of the Year'}
+                  {copy.reportsThemeOfYear}
                 </div>
                 <div style={{fontSize: '15px', fontWeight: 700, marginTop: '4px'}}>
-                  {yearly.biggestShift.title} ({yearly.biggestShift.monthRange})
+                  {yearly.biggestShift.title} ({localizeDateString(yearly.biggestShift.monthRange, lang)})
                 </div>
                 <p style={{margin: '6px 0 0', fontSize: '13px', color: '#CFD6EA', lineHeight: 1.5}}>
                   {yearly.biggestShift.detail}
@@ -1105,7 +1039,7 @@ export const ReportsTab: React.FC = () => {
               {/* Decision Calendar / Best Months For */}
               <div style={cardStyle}>
                 <div style={{fontSize: '14px', fontWeight: 700, marginBottom: '10px'}}>
-                  {isHi ? 'निर्णय कैलेंडर — हर क्षेत्र के सबसे अच्छे महीने' : 'Decision Calendar — Best Months For'}
+                  {copy.reportsDecisionCalendarHeading}
                 </div>
                 <div style={{display: 'grid', gap: '9px'}}>
                   {yearly.bestMonthsFor.map((item) => (
@@ -1132,24 +1066,26 @@ export const ReportsTab: React.FC = () => {
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {item.months}
+                        {localizeDateString(item.months, lang)}
                       </span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Dasha & Transits for the Year */}
+              {/* Dasha and Transits for the Year */}
               {yearly.dashaTransitSection && (
                 <div style={cardStyle} data-testid="yearly-dasha-transit-card">
                   <div style={{fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#F2A93B', fontWeight: 700}}>
-                    {isHi ? 'दशा और गोचर' : isHinglish ? 'Dasha aur Transits' : 'Dasha & Transits'}
+                    {copy.reportsDashaAndTransits}
                   </div>
                   <div style={{display: 'grid', gap: '8px', marginTop: '10px'}}>
                     <div style={{padding: '10px 12px', borderRadius: '12px', background: 'rgba(11,16,32,0.72)', border: '1px solid rgba(255,255,255,0.08)'}}>
                       <div style={{fontSize: '13px', fontWeight: 700, color: '#F7F4EC'}}>
-                        {isHi ? 'मुख्य दशा: ' : isHinglish ? 'Main period: ' : 'Main period: '}
-                        {yearly.dashaTransitSection.mainPeriod.lord} Mahadasha ({yearly.dashaTransitSection.mainPeriod.dateRange})
+                        {copy.reportsMainPeriodLabel}
+                        {localizePlanetName(yearly.dashaTransitSection.mainPeriod.lord, lang)}{' '}
+                        {copy.reportsMahadashaWord} (
+                        {localizeDateString(yearly.dashaTransitSection.mainPeriod.dateRange, lang)})
                       </div>
                       <div style={{fontSize: '12.5px', color: '#CFD6EA', lineHeight: 1.45, marginTop: '4px'}}>
                         {yearly.dashaTransitSection.mainPeriod.plainNote}
@@ -1157,8 +1093,10 @@ export const ReportsTab: React.FC = () => {
                     </div>
                     <div style={{padding: '10px 12px', borderRadius: '12px', background: 'rgba(11,16,32,0.72)', border: '1px solid rgba(255,255,255,0.08)'}}>
                       <div style={{fontSize: '13px', fontWeight: 700, color: '#F7F4EC'}}>
-                        {isHi ? 'उप-दशा: ' : isHinglish ? 'Sub-period: ' : 'Sub-period: '}
-                        {yearly.dashaTransitSection.subPeriod.lord} Antardasha ({yearly.dashaTransitSection.subPeriod.dateRange})
+                        {copy.reportsSubPeriodLabel}
+                        {localizePlanetName(yearly.dashaTransitSection.subPeriod.lord, lang)}{' '}
+                        {copy.reportsAntardashaWord} (
+                        {localizeDateString(yearly.dashaTransitSection.subPeriod.dateRange, lang)})
                       </div>
                       <div style={{fontSize: '12.5px', color: '#CFD6EA', lineHeight: 1.45, marginTop: '4px'}}>
                         {yearly.dashaTransitSection.subPeriod.plainNote}
@@ -1178,7 +1116,9 @@ export const ReportsTab: React.FC = () => {
                       >
                         <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap'}}>
                           <span style={{fontSize: '12.5px', fontWeight: 700, color: '#F7F4EC'}}>{chg.title}</span>
-                          <span style={{fontSize: '11.5px', fontWeight: 700, color: '#F2A93B'}}>{chg.timing}</span>
+                          <span style={{fontSize: '11.5px', fontWeight: 700, color: '#F2A93B'}}>
+                            {localizeDateString(chg.timing, lang)}
+                          </span>
                         </div>
                         <div style={{fontSize: '12.5px', color: '#CFD6EA', lineHeight: 1.45}}>{chg.plainNote}</div>
                       </div>
@@ -1194,7 +1134,7 @@ export const ReportsTab: React.FC = () => {
               {(yearly.areaBreakdowns?.length ?? 0) > 0 && (
                 <div style={cardStyle} data-testid="yearly-area-breakdowns-card">
                   <div style={{fontSize: '14px', fontWeight: 700, marginBottom: '10px'}}>
-                    {isHi ? 'सभी 8 जीवन क्षेत्रों का विस्तार' : isHinglish ? 'Sabhi 8 life areas ka detail' : 'All 8 Life Areas in Detail'}
+                    {copy.reportsAll8AreasHeading}
                   </div>
                   <div style={{display: 'grid', gap: '12px'}}>
                     {(yearly.areaBreakdowns ?? []).map((area, aIdx) => {
@@ -1215,27 +1155,31 @@ export const ReportsTab: React.FC = () => {
                         >
                           <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap'}}>
                             <span style={{fontSize: '14px', fontWeight: 700, color: '#F7F4EC'}}>{area.areaLabel}</span>
-                            <span style={{fontSize: '11.5px', fontWeight: 700, color: '#4FCB8A'}}>{area.bestMonths}</span>
+                            <span style={{fontSize: '11.5px', fontWeight: 700, color: '#4FCB8A'}}>
+                              {localizeDateString(area.bestMonths, lang)}
+                            </span>
                           </div>
                           {locked ? (
                             <div style={{fontSize: '12.5px', color: '#A7B0C6', lineHeight: 1.45}}>
-                              {isHi
-                                ? `पूरी वार्षिक रिपोर्ट में ${area.areaLabel} के विस्तृत महीने और कदम अनलॉक करें (₹${yearly.priceInr})।`
-                                : `Unlock the full ${yearly.year} report (₹${yearly.priceInr}) for ${area.areaLabel}'s theme, do's & don'ts, and key dates.`}
+                              {formatTemplate(copy.reportsYearlyLockedAreaHint, {
+                                year: yearly.year,
+                                price: yearly.priceInr,
+                                area: area.areaLabel,
+                              })}
                             </div>
                           ) : (
                             <>
                               <div style={{fontSize: '13px', color: '#CFD6EA', lineHeight: 1.48}}>{area.theme}</div>
                               <div style={{fontSize: '12.5px', color: '#CFD6EA', lineHeight: 1.45}}>
-                                <strong style={{color: '#4FCB8A'}}>{isHi ? 'सबसे अच्छे महीने: ' : 'Best months: '}</strong>
-                                {area.bestMonths} — {area.bestMonthsReason}
+                                <strong style={{color: '#4FCB8A'}}>{copy.reportsBestMonthsLabel}</strong>
+                                {localizeDateString(area.bestMonths, lang)}: {area.bestMonthsReason}
                               </div>
                               <div style={{fontSize: '12.5px', color: '#CFD6EA', lineHeight: 1.45}}>
-                                <strong style={{color: '#F0B44C'}}>{isHi ? 'सावधानी के महीने: ' : 'Careful months: '}</strong>
-                                {area.carefulMonths} — {area.carefulMonthsReason}
+                                <strong style={{color: '#F0B44C'}}>{copy.reportsCarefulMonthsLabel}</strong>
+                                {localizeDateString(area.carefulMonths, lang)}: {area.carefulMonthsReason}
                               </div>
                               <div style={{fontSize: '12.5px', color: '#F7F4EC', lineHeight: 1.45, display: 'grid', gap: '3px'}}>
-                                <strong style={{color: '#F2A93B'}}>{isHi ? 'क्या करें:' : 'Do:'}</strong>
+                                <strong style={{color: '#F2A93B'}}>{copy.reportsDoLabel}</strong>
                                 <ul style={{margin: 0, paddingLeft: '16px', display: 'grid', gap: '2px'}}>
                                   {area.dos.map((d, dIdx) => (
                                     <li key={dIdx}>{d}</li>
@@ -1243,12 +1187,12 @@ export const ReportsTab: React.FC = () => {
                                 </ul>
                               </div>
                               <div style={{fontSize: '12.5px', color: '#A7B0C6', lineHeight: 1.45}}>
-                                <strong style={{color: '#E5484D'}}>{isHi ? 'क्या टालें: ' : "Don't: "}</strong>
+                                <strong style={{color: '#E5484D'}}>{copy.reportsDontLabel}</strong>
                                 {area.dont}
                               </div>
                               <div style={{fontSize: '12px', color: '#F2A93B', lineHeight: 1.42}}>
-                                <strong>{isHi ? 'खास अवधि नोट करें: ' : 'Mark on calendar: '}</strong>
-                                {area.keyDateRange} — {area.keyDateNote}
+                                <strong>{copy.reportsMarkCalendarLabel}</strong>
+                                {localizeDateString(area.keyDateRange, lang)}: {area.keyDateNote}
                               </div>
                             </>
                           )}
@@ -1274,7 +1218,7 @@ export const ReportsTab: React.FC = () => {
                       justifyContent: 'space-between',
                     }}
                   >
-                    <span>{isHi ? `${yearly.year} महीना-दर-महीना (12 महीने)` : isHinglish ? `${yearly.year} Month by Month (12 mahine)` : `${yearly.year} Month by Month (12 months)`}</span>
+                    <span>{formatTemplate(copy.reportsMonthByMonthHeading, {year: yearly.year})}</span>
                     <span style={{fontSize: '12px', color: '#F2A93B'}}>⌄</span>
                   </summary>
                   <div style={{marginTop: '10px', display: 'grid', gap: '9px'}}>
@@ -1295,25 +1239,29 @@ export const ReportsTab: React.FC = () => {
                           }}
                         >
                           <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px'}}>
-                            <span style={{fontSize: '13px', fontWeight: 700, color: '#F7F4EC'}}>{m.monthLabel}</span>
-                            <span style={{fontSize: '11px', fontWeight: 700, color: st.color}}>{m.statusLabel}</span>
+                            <span style={{fontSize: '13px', fontWeight: 700, color: '#F7F4EC'}}>
+                              {localizeDateString(m.monthLabel, lang)}
+                            </span>
+                            <span style={{fontSize: '11px', fontWeight: 700, color: st.color}}>
+                              {statusText(m.status)}
+                            </span>
                           </div>
                           {locked ? (
                             <div style={{fontSize: '12px', color: '#A7B0C6'}}>
-                              {isHi ? 'पूरी वार्षिक रिपोर्ट में अनलॉक करें।' : 'Unlock full Yearly Report to view this month.'}
+                              {copy.reportsYearlyLockedMonthHint}
                             </div>
                           ) : (
                             <>
                               <div style={{fontSize: '12.5px', color: '#F7F4EC', lineHeight: 1.44}}>
-                                <strong style={{color: '#F2A93B'}}>{isHi ? 'फ़ोकस: ' : 'Focus: '}</strong>
+                                <strong style={{color: '#F2A93B'}}>{copy.reportsFocusLabel}</strong>
                                 {m.focus}
                               </div>
                               <div style={{fontSize: '12.5px', color: '#CFD6EA', lineHeight: 1.44}}>
-                                <strong style={{color: '#4FCB8A'}}>{isHi ? 'अवसर: ' : 'Opportunity: '}</strong>
+                                <strong style={{color: '#4FCB8A'}}>{copy.reportsOpportunityLabel}</strong>
                                 {m.opportunity}
                               </div>
                               <div style={{fontSize: '12.5px', color: '#A7B0C6', lineHeight: 1.44}}>
-                                <strong style={{color: '#F0B44C'}}>{isHi ? 'सावधानी: ' : 'Caution: '}</strong>
+                                <strong style={{color: '#F0B44C'}}>{copy.reportsCautionLabel}</strong>
                                 {m.caution}
                               </div>
                             </>
@@ -1329,7 +1277,7 @@ export const ReportsTab: React.FC = () => {
               {(yearly.yearPriorities?.length ?? 0) > 0 && (
                 <div style={cardStyle} data-testid="yearly-priorities-card">
                   <div style={{fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#F2A93B', fontWeight: 700}}>
-                    {isHi ? `${yearly.year} के लिए आपकी 3 प्राथमिकताएँ` : isHinglish ? `${yearly.year} ke liye aapki 3 priorities` : `Your 3 priorities for ${yearly.year}`}
+                    {formatTemplate(copy.reportsPrioritiesHeading, {year: yearly.year})}
                   </div>
                   <ol style={{margin: '10px 0 0', paddingLeft: '18px', display: 'grid', gap: '8px', fontSize: '13px', color: '#F7F4EC', lineHeight: 1.5}}>
                     {(yearly.yearPriorities ?? []).map((p, idx) => (
@@ -1346,12 +1294,11 @@ export const ReportsTab: React.FC = () => {
       {/* MONTHLY VIEW */}
       {view === 'monthly' && (
         <div style={{display: 'grid', gap: '14px', minWidth: 0, maxWidth: '100%'}} data-testid="monthly-report-view">
-          {/* This month / Next month switch */}
           <div style={{display: 'flex', gap: '8px'}}>
             {(
               [
-                {offset: 0 as const, label: isHi ? 'यह महीना (मुफ़्त)' : isHinglish ? 'Is mahine (Free)' : 'This month (Free)'},
-                {offset: 1 as const, label: isHi ? 'अगला महीना (Plus)' : isHinglish ? 'Agla mahina (Plus)' : 'Next month (Plus)'},
+                {offset: 0 as const, label: copy.reportsThisMonthTab},
+                {offset: 1 as const, label: copy.reportsNextMonthTab},
               ]
             ).map((opt) => (
               <button
@@ -1383,17 +1330,17 @@ export const ReportsTab: React.FC = () => {
           </div>
 
           {loadingMonthly && !monthly ? (
-            <div style={cardStyle}>Loading monthly review...</div>
+            <div style={cardStyle}>{copy.reportsLoadingMonthly}</div>
           ) : monthly ? (
             !monthly.unlocked ? (
               <div style={{...cardStyle, textAlign: 'center', display: 'grid', gap: '10px'}}>
                 <div style={{fontSize: '16px', fontWeight: 700}}>
-                  {monthly.monthLabel} — {isHi ? 'Plus या Family में अनलॉक' : 'Next month preview locked'}
+                  {formatTemplate(copy.reportsNextMonthLockedTitle, {
+                    month: localizeDateString(monthly.monthLabel, lang),
+                  })}
                 </div>
                 <p style={{margin: 0, fontSize: '13px', color: '#A7B0C6'}}>
-                  {isHi
-                    ? 'Plus (₹299/माह) या Family (₹599/माह) के साथ अगले महीने का पूरा स्कोरकार्ड, खास तारीखें और 3 लक्ष्य पहले से देखें।'
-                    : 'Plan ahead with next month’s scorecard, key dates calendar, and 3 focus goals inside Plus (₹299/mo) or Family (₹599/mo).'}
+                  {copy.reportsNextMonthLockedBody}
                 </p>
                 <button
                   type="button"
@@ -1409,7 +1356,7 @@ export const ReportsTab: React.FC = () => {
                     cursor: 'pointer',
                   }}
                 >
-                  {isHi ? 'Plus अनलॉक करें · ₹299/माह' : 'Unlock with Plus · ₹299/mo'}
+                  {copy.reportsUnlockWithPlusBtn}
                 </button>
               </div>
             ) : (
@@ -1418,7 +1365,9 @@ export const ReportsTab: React.FC = () => {
                 <div style={cardStyle}>
                   <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: '10px'}}>
                     <span style={{fontSize: '14px', fontWeight: 700}}>
-                      {monthly.monthLabel} — {isHi ? 'क्षेत्र अनुसार स्कोरकार्ड' : 'Scorecard by area'}
+                      {formatTemplate(copy.reportsScorecardByArea, {
+                        month: localizeDateString(monthly.monthLabel, lang),
+                      })}
                     </span>
                     <span style={{fontSize: '11px', color: '#A7B0C6'}}>{monthly.profileName}</span>
                   </div>
@@ -1430,7 +1379,7 @@ export const ReportsTab: React.FC = () => {
                           <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
                             <span style={{fontSize: '13px', fontWeight: 600}}>{row.label}</span>
                             <span style={{fontSize: '12px', fontWeight: 700, color: st.color}}>
-                              {row.score}/100 · {row.statusLabel}
+                              {row.score}/100 · {statusText(row.status)}
                             </span>
                           </div>
                           <div
@@ -1460,7 +1409,7 @@ export const ReportsTab: React.FC = () => {
                 {/* Key Dates Calendar */}
                 <div style={cardStyle}>
                   <div style={{fontSize: '14px', fontWeight: 700, marginBottom: '10px'}}>
-                    {isHi ? 'इस महीने की खास तारीख़ें' : 'Key Dates Calendar'}
+                    {copy.reportsKeyDatesCalendar}
                   </div>
                   <div style={{display: 'grid', gap: '8px'}}>
                     {monthly.keyDates.map((d) => {
@@ -1486,7 +1435,7 @@ export const ReportsTab: React.FC = () => {
                               color: st.color,
                             }}
                           >
-                            {d.dateShort}
+                            {localizeDateString(d.dateShort, lang)}
                           </span>
                           <div style={{flex: 1, fontSize: '12.5px', color: '#CFD6EA'}}>{d.note}</div>
                           <span
@@ -1500,7 +1449,7 @@ export const ReportsTab: React.FC = () => {
                               whiteSpace: 'nowrap',
                             }}
                           >
-                            {d.statusLabel}
+                            {statusText(d.status)}
                           </span>
                         </div>
                       );
@@ -1511,7 +1460,7 @@ export const ReportsTab: React.FC = () => {
                 {/* 3 Goals */}
                 <div style={cardStyle}>
                   <div style={{fontSize: '14px', fontWeight: 700, marginBottom: '8px'}}>
-                    {isHi ? 'इस महीने के 3 लक्ष्य' : '3 Goals for This Month'}
+                    {copy.reportsGoalsForMonth}
                   </div>
                   <ol style={{margin: 0, paddingLeft: '18px', display: 'grid', gap: '6px', fontSize: '13px', color: '#CFD6EA'}}>
                     {monthly.goals.map((g, i) => (
@@ -1523,12 +1472,17 @@ export const ReportsTab: React.FC = () => {
                 {/* Last Month Review */}
                 <div style={cardStyle}>
                   <div style={{fontSize: '14px', fontWeight: 700, marginBottom: '6px'}}>
-                    {isHi ? 'पिछले महीने की समीक्षा' : `Last Month Review (${monthly.lastMonthReview.monthLabel})`}
+                    {formatTemplate(copy.reportsLastMonthReview, {
+                      month: localizeDateString(monthly.lastMonthReview.monthLabel, lang),
+                    })}
                   </div>
                   <div style={{fontSize: '12px', color: '#4FCB8A', marginBottom: '6px'}}>
                     {monthly.lastMonthReview.totalCheckIns > 0
-                      ? `${monthly.lastMonthReview.matchedCount}/${monthly.lastMonthReview.totalCheckIns} evenings matched`
-                      : 'Tap Matched / Not really in Daily Report each evening to build your personal accuracy log.'}
+                      ? formatTemplate(copy.reportsEveningsMatched, {
+                          matched: monthly.lastMonthReview.matchedCount,
+                          total: monthly.lastMonthReview.totalCheckIns,
+                        })
+                      : copy.reportsEveningLogHint}
                   </div>
                   <div style={{fontSize: '13px', color: '#CFD6EA', lineHeight: 1.45}}>
                     {monthly.lastMonthReview.reflection}
@@ -1544,7 +1498,7 @@ export const ReportsTab: React.FC = () => {
       {view === 'daily' && (
         <div style={{display: 'grid', gap: '14px', minWidth: 0, maxWidth: '100%'}} data-testid="daily-report-view">
           {loadingDaily && !daily ? (
-            <div style={cardStyle}>Loading today&apos;s stand-up...</div>
+            <div style={cardStyle}>{copy.reportsLoadingDaily}</div>
           ) : daily ? (
             <>
               <div
@@ -1557,7 +1511,7 @@ export const ReportsTab: React.FC = () => {
               >
                 <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
                   <span style={{fontSize: '12px', color: '#A7B0C6'}}>
-                    {daily.dateHuman} · {daily.profileName}
+                    {localizeDateString(daily.dateHuman, lang)} · {daily.profileName}
                   </span>
                   <span
                     style={{
@@ -1569,7 +1523,7 @@ export const ReportsTab: React.FC = () => {
                       color: STATUS_STYLE[daily.status].color,
                     }}
                   >
-                    {daily.statusLabel}
+                    {statusText(daily.status)}
                   </span>
                 </div>
 
@@ -1600,13 +1554,13 @@ export const ReportsTab: React.FC = () => {
               <div style={{display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px', minWidth: 0}}>
                 <div style={cardStyle}>
                   <div style={{fontSize: '11px', fontWeight: 700, color: '#4FCB8A', textTransform: 'uppercase', marginBottom: '6px'}}>
-                    {isHi ? 'आज करें (Do)' : 'Do today'}
+                    {copy.reportsDoToday}
                   </div>
                   <div style={{fontSize: '13px', color: '#E8ECF7', lineHeight: 1.45}}>{daily.doItem}</div>
                 </div>
                 <div style={cardStyle}>
                   <div style={{fontSize: '11px', fontWeight: 700, color: '#E5484D', textTransform: 'uppercase', marginBottom: '6px'}}>
-                    {isHi ? 'आज टालें (Avoid)' : 'Avoid today'}
+                    {copy.reportsAvoidToday}
                   </div>
                   <div style={{fontSize: '13px', color: '#E8ECF7', lineHeight: 1.45}}>{daily.avoidItem}</div>
                 </div>
@@ -1615,7 +1569,7 @@ export const ReportsTab: React.FC = () => {
               {/* By Area */}
               <div style={cardStyle}>
                 <div style={{fontSize: '14px', fontWeight: 700, marginBottom: '10px'}}>
-                  {isHi ? 'आज का दिन — क्षेत्र अनुसार' : 'Today by area'}
+                  {copy.reportsTodayByArea}
                 </div>
                 <div style={{display: 'grid', gap: '9px'}}>
                   {daily.byArea.map((row) => {
@@ -1644,7 +1598,7 @@ export const ReportsTab: React.FC = () => {
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          {row.statusLabel}
+                          {statusText(row.status)}
                         </span>
                       </div>
                     );
@@ -1655,12 +1609,10 @@ export const ReportsTab: React.FC = () => {
               {/* Evening Check-in */}
               <div style={cardStyle} data-testid="daily-evening-checkin-card">
                 <div style={{fontSize: '14px', fontWeight: 700}}>
-                  {isHi ? 'शाम का चेक-इन — क्या आज का नोट मेल खाया?' : 'Evening check-in — did today match?'}
+                  {copy.reportsEveningCheckInTitle}
                 </div>
                 <p style={{margin: '4px 0 12px', fontSize: '12.5px', color: '#A7B0C6'}}>
-                  {isHi
-                    ? 'आपका जवाब हर दिन सेव होता है और मासिक समीक्षा में दिखता है।'
-                    : 'Stored per day and rolled into your Monthly Review.'}
+                  {copy.reportsEveningCheckInSub}
                 </p>
                 <div style={{display: 'flex', gap: '10px'}}>
                   <button
@@ -1687,7 +1639,7 @@ export const ReportsTab: React.FC = () => {
                       cursor: 'pointer',
                     }}
                   >
-                    ✓ {isHi ? 'मेल खाया' : isHinglish ? 'Match hua' : 'Matched'}
+                    ✓ {copy.reportsMatchedBtn}
                   </button>
                   <button
                     type="button"
@@ -1713,7 +1665,7 @@ export const ReportsTab: React.FC = () => {
                       cursor: 'pointer',
                     }}
                   >
-                    {isHi ? 'खास नहीं' : isHinglish ? 'Khaas nahi' : 'Not really'}
+                    {copy.reportsNotReallyBtn}
                   </button>
                 </div>
               </div>

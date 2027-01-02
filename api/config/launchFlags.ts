@@ -299,6 +299,25 @@ export function getTesterLoginCode(): string {
   return fallback || '123456';
 }
 
+export function getMsg91GlobalDailyCap(): number {
+  const parsed = Number.parseInt(getLaunchFlag('MSG91_GLOBAL_DAILY_CAP'), 10);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return 500;
+  }
+  return Math.min(50_000, parsed);
+}
+
+/**
+ * Presence-only check for MSG91 server secrets. NEVER returns or logs secret values.
+ */
+export function isMsg91Configured(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  const authKey = (env.MSG91_AUTHKEY ?? '').trim();
+  const templateId = (env.MSG91_OTP_TEMPLATE_ID ?? '').trim();
+  return authKey.length > 0 && templateId.length > 0;
+}
+
 export interface UserBillingContext {
   effectivePaywallMode: PaywallMode;
   globalPaywallMode: PaywallMode;
@@ -547,6 +566,7 @@ export interface StartupSecretsStatus {
   fcmVapidConfigured: boolean;
   testerLoginCodeConfigured: boolean;
   geminiKeyConfigured: boolean;
+  msg91Configured: boolean;
 }
 
 /**
@@ -568,6 +588,7 @@ export function getStartupSecretsStatus(
       (env.TESTER_LOGIN_CODE ?? '').trim() || (env.STATIC_CODE ?? '').trim()
     ),
     geminiKeyConfigured: Boolean((env.GEMINI_API_KEY ?? '').trim()),
+    msg91Configured: isMsg91Configured(env),
   };
 }
 
@@ -659,5 +680,7 @@ export function getLaunchFlagsSnapshot(): Record<string, unknown> {
     aiGlobalSoftAlertInr: getAiGlobalSoftAlertInr(),
     aiGlobalEmergencyHardCap: getAiGlobalEmergencyHardCap(),
     rateLimitEnabled: isRateLimitEnabled(),
+    msg91Configured: isMsg91Configured(),
+    msg91GlobalDailyCap: getMsg91GlobalDailyCap(),
   };
 }

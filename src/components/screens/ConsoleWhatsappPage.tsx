@@ -1,12 +1,11 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {onAuthStateChanged, type User} from 'firebase/auth';
 import {api} from '../../lib/api';
 import {consoleAuth} from '../../lib/firebase';
 import {formatIstDateTime} from '../../lib/ics';
-import {isPreviewDevEnvironment} from '../../lib/previewEnv';
 import type {WaQueueItem, WaQueueStatus, WaTriggerKey} from '../../types/ops';
+import {ConsoleAuthGate, useConsoleAuth} from '../console/ConsoleAuthGate';
 
-const ADMIN_EMAIL = 'ankit.iitv@gmail.com';
+void consoleAuth;
 
 const STATUS_TABS: {key: WaQueueStatus | 'all'; label: string}[] = [
   {key: 'pending', label: 'Pending'},
@@ -25,9 +24,8 @@ const TRIGGER_LABELS: Record<WaTriggerKey, string> = {
 };
 
 export const ConsoleWhatsappPage: React.FC = () => {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [hasRole, setHasRole] = useState(false);
+  const authState = useConsoleAuth();
+  const {authReady, canAccess, getIdToken} = authState;
 
   const [statusFilter, setStatusFilter] = useState<WaQueueStatus | 'all'>('pending');
   const [items, setItems] = useState<WaQueueItem[]>([]);
@@ -37,46 +35,13 @@ export const ConsoleWhatsappPage: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const isDev = isPreviewDevEnvironment();
-
-  const checkClaims = useCallback(async (u: User | null) => {
-    if (!u) {
-      setHasRole(false);
-      return;
-    }
-    try {
-      const tokenRes = await u.getIdTokenResult();
-      const claims = tokenRes.claims;
-      const authorized =
-        claims.role === 'admin' ||
-        claims.role === 'guide' ||
-        claims.admin === true ||
-        claims.guide === true ||
-        (u.email === ADMIN_EMAIL && u.emailVerified);
-      setHasRole(authorized);
-    } catch {
-      setHasRole(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(consoleAuth, async (u) => {
-      setUser(u);
-      await checkClaims(u);
-      setAuthReady(true);
-    });
-    return () => unsub();
-  }, [checkClaims]);
-
-  const canAccess = hasRole || isDev;
-
   const loadItems = useCallback(
     async (filter: WaQueueStatus | 'all') => {
       if (!canAccess) return;
       setLoading(true);
       setErrorMsg(null);
       try {
-        const idToken = user ? await user.getIdToken() : null;
+        const idToken = await getIdToken();
         const res = await api.consoleListWhatsapp(filter, idToken);
         setItems(res.items);
       } catch (err) {
@@ -85,7 +50,7 @@ export const ConsoleWhatsappPage: React.FC = () => {
         setLoading(false);
       }
     },
-    [canAccess, user]
+    [canAccess, getIdToken]
   );
 
   useEffect(() => {
@@ -99,7 +64,7 @@ export const ConsoleWhatsappPage: React.FC = () => {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       await api.consoleMarkWhatsappSent(itemId, idToken);
       setStatusMsg('Marked as sent.');
       await loadItems(statusFilter);
@@ -115,7 +80,7 @@ export const ConsoleWhatsappPage: React.FC = () => {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       await api.consoleSkipWhatsapp(itemId, idToken);
       setStatusMsg('Item skipped.');
       await loadItems(statusFilter);
@@ -131,7 +96,7 @@ export const ConsoleWhatsappPage: React.FC = () => {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       const res = await api.consoleScanDueWhatsapp(idToken);
       const s = res.summary;
       setStatusMsg(
@@ -145,30 +110,15 @@ export const ConsoleWhatsappPage: React.FC = () => {
     }
   };
 
-  if (!authReady) {
+  if (!authReady || !canAccess) {
     return (
-      <div className="min-h-screen bg-[#FBF7F0] text-[#1C1F4D] flex items-center justify-center p-6">
-        <p className="text-sm text-[#6B6D88]">Loading WhatsApp Queue…</p>
-      </div>
-    );
-  }
-
-  if (!canAccess) {
-    return (
-      <div className="min-h-screen bg-[#FBF7F0] text-[#1C1F4D] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white rounded-2xl border border-[#EAE4D7] p-6 shadow-sm">
-          <h1 className="text-xl font-semibold">WhatsApp Ops Queue</h1>
-          <p className="text-sm text-[#6B6D88] mt-2 leading-relaxed">
-            This console requires a <code>guide</code> or <code>admin</code> role.
-          </p>
-          <a
-            href="/"
-            className="inline-block mt-4 px-4 py-2 rounded-xl bg-[#1C1F4D] text-white text-sm font-medium"
-          >
-            Back to Divyantar
-          </a>
-        </div>
-      </div>
+      <ConsoleAuthGate
+        authState={authState}
+        loadingLabel="Loading WhatsApp Queue…"
+        noAccessDetail="This console requires an astrologer, guide, admin, or owner role."
+      >
+        {null}
+      </ConsoleAuthGate>
     );
   }
 
@@ -179,7 +129,7 @@ export const ConsoleWhatsappPage: React.FC = () => {
           <div className="text-xs uppercase tracking-wider text-[#F2A93B] font-semibold">
             Divyantar · Ops Console
           </div>
-          <h1 className="text-lg font-semibold">WhatsApp to Send</h1>
+          <h1 className="text-lg font-semibold text-white">WhatsApp to Send</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <a href="/console/calls" className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">
@@ -250,7 +200,7 @@ export const ConsoleWhatsappPage: React.FC = () => {
         )}
 
         {items.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-[#EAE4D7] p-8 text-center text-sm text-[#6B6D88]">
+          <div className="bg-white rounded-2xl border border-[#EAE4D7] p-8 text-center text-sm text-[#53556F]">
             No WhatsApp messages in <b>{statusFilter}</b> right now.
             <div className="mt-2 text-xs">
               Queue items are added automatically when a Clarity Pack is approved, a call is
@@ -275,11 +225,11 @@ export const ConsoleWhatsappPage: React.FC = () => {
                         <h2 className="text-base font-semibold">
                           {item.recipientName || 'Divyantar user'}
                         </h2>
-                        <span className="text-xs font-mono text-[#6B6D88]">
+                        <span className="text-xs font-mono text-[#53556F]">
                           {item.recipientPhone || '(missing phone)'}
                         </span>
                       </div>
-                      <div className="text-xs text-[#6B6D88] mt-1">
+                      <div className="text-xs text-[#53556F] mt-1">
                         Queued {formatIstDateTime(item.createdAt)} · Ref <code>{item.refId}</code>
                       </div>
                     </div>
@@ -289,7 +239,7 @@ export const ConsoleWhatsappPage: React.FC = () => {
                         item.status === 'sent'
                           ? 'bg-[#ECEEF5] text-[#151D45]'
                           : item.status === 'skipped'
-                            ? 'bg-[#F5F2EA] text-[#6B6D88]'
+                            ? 'bg-[#F5F2EA] text-[#53556F]'
                             : 'bg-[#E6EFFC] text-[#1D4E89]'
                       }`}
                     >
@@ -309,7 +259,7 @@ export const ConsoleWhatsappPage: React.FC = () => {
                   )}
 
                   {item.status === 'skipped' && item.skippedAt && (
-                    <div className="text-xs text-[#6B6D88]">
+                    <div className="text-xs text-[#53556F]">
                       Skipped at {formatIstDateTime(item.skippedAt)}
                       {item.skippedBy ? ` by ${item.skippedBy}` : ''}
                     </div>

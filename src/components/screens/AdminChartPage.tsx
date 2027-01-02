@@ -1,13 +1,9 @@
 import React, {useEffect, useState} from 'react';
-import {onAuthStateChanged, type User} from 'firebase/auth';
 import {BRAND_NAME} from '../../../config/brand';
 import {api} from '../../lib/api';
-import {auth} from '../../lib/firebase';
-import {isPreviewDevEnvironment} from '../../lib/previewEnv';
+import {ConsoleAuthGate, useConsoleAuth} from '../console/ConsoleAuthGate';
 import type {ChartResult, SelfCheckReport} from '../../types/chart';
 import type {TimeConfidence} from '../../types/divtara';
-
-const ADMIN_EMAIL = 'ankit.iitv@gmail.com';
 
 interface Preset {
   label: string;
@@ -46,10 +42,10 @@ const PRESETS: Preset[] = [
 ];
 
 export const AdminChartPage: React.FC = () => {
-  const isDevPreview = isPreviewDevEnvironment();
-  const [authChecked, setAuthChecked] = useState(isDevPreview);
-  const [isAuthorized, setIsAuthorized] = useState(isDevPreview);
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const authState = useConsoleAuth({adminOnly: true});
+  const isDevPreview = authState.isDev;
+  const authChecked = authState.authReady;
+  const isAuthorized = authState.canAccess;
 
   const [birthDate, setBirthDate] = useState('1994-03-14');
   const [birthTime, setBirthTime] = useState('06:20');
@@ -67,41 +63,11 @@ export const AdminChartPage: React.FC = () => {
   const [showRawJson, setShowRawJson] = useState(false);
   const [factFilter, setFactFilter] = useState('');
 
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setCurrentUser(user);
-      if (isDevPreview) {
-        setIsAuthorized(true);
-        setAuthChecked(true);
-        return;
-      }
-      if (!user) {
-        setIsAuthorized(false);
-        setAuthChecked(true);
-        return;
-      }
-      try {
-        const tokenResult = await user.getIdTokenResult();
-        const claims = tokenResult.claims;
-        const ok =
-          claims.role === 'admin' ||
-          claims.admin === true ||
-          (user.email === ADMIN_EMAIL && user.emailVerified);
-        setIsAuthorized(ok);
-      } catch {
-        setIsAuthorized(false);
-      } finally {
-        setAuthChecked(true);
-      }
-    });
-    return unsub;
-  }, [isDevPreview]);
-
   const compute = async (override?: Preset) => {
     setError(null);
     setLoading(true);
     try {
-      const idToken = currentUser ? await currentUser.getIdToken() : null;
+      const idToken = await authState.getIdToken();
       const d = override ? override.birthDate : birthDate;
       const t = override ? override.birthTime : birthTime;
       const c = override ? override.timeConfidence : timeConfidence;
@@ -138,7 +104,7 @@ export const AdminChartPage: React.FC = () => {
     setError(null);
     setSelfCheckLoading(true);
     try {
-      const idToken = currentUser ? await currentUser.getIdToken() : null;
+      const idToken = await authState.getIdToken();
       const report = await api.adminRunSelfCheck(200, idToken);
       setSelfCheck(report);
     } catch (err) {
@@ -157,30 +123,15 @@ export const AdminChartPage: React.FC = () => {
     void compute(preset);
   };
 
-  if (!authChecked) {
+  if (!authChecked || !isAuthorized) {
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-6">
-        <p className="text-sm text-slate-600">Checking admin access…</p>
-      </div>
-    );
-  }
-
-  if (!isAuthorized) {
-    return (
-      <div className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-          <h1 className="text-lg font-semibold text-slate-900">Admin access required</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            This chart verification workbench is restricted to {BRAND_NAME} admin accounts.
-          </p>
-          <a
-            href="/"
-            className="mt-4 inline-block text-sm font-medium text-indigo-700 hover:underline"
-          >
-            Back to {BRAND_NAME}
-          </a>
-        </div>
-      </div>
+      <ConsoleAuthGate
+        authState={authState}
+        loadingLabel="Checking admin access…"
+        noAccessDetail={`This chart verification workbench is restricted to ${BRAND_NAME} admin accounts.`}
+      >
+        {null}
+      </ConsoleAuthGate>
     );
   }
 
@@ -198,7 +149,7 @@ export const AdminChartPage: React.FC = () => {
     : [];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 p-4 sm:p-6 lg:p-8 font-sans">
+    <div className="dv-console-root h-[100dvh] max-h-[100dvh] overflow-y-auto dv-console-scroll bg-slate-50 text-slate-900 p-4 sm:p-6 lg:p-8 font-sans">
       <div className="max-w-6xl mx-auto space-y-6">
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
@@ -209,7 +160,7 @@ export const AdminChartPage: React.FC = () => {
             <h1 className="text-2xl font-semibold text-slate-900 mt-0.5">
               Deterministic Chart Workbench
             </h1>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-600 mt-1">
               astronomy-engine (MIT) · True Lahiri Ayanamsa · Whole-Sign Houses · Vimshottari (365.25d/yr)
               {isDevPreview ? ' · Development preview access enabled' : ''}
             </p>
@@ -219,7 +170,7 @@ export const AdminChartPage: React.FC = () => {
               type="button"
               onClick={runSelfCheck}
               disabled={selfCheckLoading}
-              className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-sm font-medium transition cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-amber-700 hover:bg-amber-800 disabled:opacity-50 text-white text-sm font-medium transition cursor-pointer"
             >
               {selfCheckLoading ? 'Running 200 charts…' : 'Self-check (200 charts)'}
             </button>
@@ -235,7 +186,7 @@ export const AdminChartPage: React.FC = () => {
         {/* Input Form */}
         <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-slate-500">Quick presets:</span>
+            <span className="text-xs font-medium text-slate-600">Quick presets:</span>
             {PRESETS.map((preset) => (
               <button
                 key={preset.label}
@@ -273,7 +224,7 @@ export const AdminChartPage: React.FC = () => {
                 value={birthTime}
                 onChange={(e) => setBirthTime(e.target.value)}
                 disabled={timeConfidence === 'unknown'}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm bg-white disabled:bg-slate-100 disabled:text-slate-400"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm bg-white disabled:bg-[#EFECE6] disabled:text-[#4A433B]"
               />
             </label>
 
@@ -356,28 +307,28 @@ export const AdminChartPage: React.FC = () => {
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <div className="text-xs text-slate-500">Ketu = Rahu + 180°</div>
+                <div className="text-xs text-slate-600">Ketu = Rahu + 180°</div>
                 <div className="font-semibold mt-0.5">
                   {selfCheck.checks.ketuOppositeRahu.passed} pass /{' '}
                   {selfCheck.checks.ketuOppositeRahu.failed} fail
                 </div>
               </div>
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <div className="text-xs text-slate-500">Dasha cycle = 120 years</div>
+                <div className="text-xs text-slate-600">Dasha cycle = 120 years</div>
                 <div className="font-semibold mt-0.5">
                   {selfCheck.checks.dashaCycle120Years.passed} pass /{' '}
                   {selfCheck.checks.dashaCycle120Years.failed} fail
                 </div>
               </div>
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <div className="text-xs text-slate-500">Houses in cyclic order</div>
+                <div className="text-xs text-slate-600">Houses in cyclic order</div>
                 <div className="font-semibold mt-0.5">
                   {selfCheck.checks.housesInOrder.passed} pass /{' '}
                   {selfCheck.checks.housesInOrder.failed} fail
                 </div>
               </div>
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <div className="text-xs text-slate-500">No missing/NaN fields</div>
+                <div className="text-xs text-slate-600">No missing/NaN fields</div>
                 <div className="font-semibold mt-0.5">
                   {selfCheck.checks.noMissingFields.passed} pass /{' '}
                   {selfCheck.checks.noMissingFields.failed} fail
@@ -401,21 +352,21 @@ export const AdminChartPage: React.FC = () => {
             {/* Summary cards */}
             <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white border border-slate-200 rounded-xl p-4">
-                <div className="text-xs text-slate-500">Timezone & UTC</div>
+                <div className="text-xs text-slate-600">Timezone & UTC</div>
                 <div className="font-semibold text-slate-900 mt-1">
                   {result.timezone.ianaTimezone} ({result.timezone.utcOffsetFormatted})
                 </div>
                 <div className="text-xs text-slate-600 mt-1 font-mono">
                   UTC: {result.timezone.utcDateTimeIso}
                 </div>
-                <div className="text-xs text-slate-500 mt-0.5">
+                <div className="text-xs text-slate-600 mt-0.5">
                   Ayanamsa (Lahiri): {result.ayanamsa.formatted} ({result.ayanamsa.degrees.toFixed(4)}°)
                 </div>
               </div>
 
               <div className="bg-white border border-slate-200 rounded-xl p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Ascendant (Lagna)</span>
+                  <span className="text-xs text-slate-600">Ascendant (Lagna)</span>
                   <span
                     className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
                       result.ascendant.confidence === 'high'
@@ -436,7 +387,7 @@ export const AdminChartPage: React.FC = () => {
               </div>
 
               <div className="bg-white border border-slate-200 rounded-xl p-4">
-                <div className="text-xs text-slate-500">Moon & Nakshatra</div>
+                <div className="text-xs text-slate-600">Moon & Nakshatra</div>
                 <div className="font-semibold text-slate-900 mt-1">
                   {result.planets.Moon.sign} {result.planets.Moon.degreeFormatted}
                 </div>
@@ -444,14 +395,14 @@ export const AdminChartPage: React.FC = () => {
                   {result.moonNakshatra.name} · Pada {result.moonNakshatra.pada} (Lord:{' '}
                   {result.moonNakshatra.lord})
                 </div>
-                <div className="text-xs text-slate-500 mt-0.5">
+                <div className="text-xs text-slate-600 mt-0.5">
                   Life Path Number: <b>{result.lifePath.number}</b>
                   {result.lifePath.isMasterNumber ? ' (Master)' : ''}
                 </div>
               </div>
 
               <div className="bg-white border border-slate-200 rounded-xl p-4">
-                <div className="text-xs text-slate-500">Daily Moon ({result.daily.date})</div>
+                <div className="text-xs text-slate-600">Daily Moon ({result.daily.date})</div>
                 <div className="font-semibold text-slate-900 mt-1">
                   {result.daily.moonSign} · {result.daily.nakshatra.name} P
                   {result.daily.nakshatra.pada}
@@ -460,7 +411,7 @@ export const AdminChartPage: React.FC = () => {
                   Tara Bala: {result.daily.taraBala.name} (#{result.daily.taraBala.taraNumber},{' '}
                   {result.daily.taraBala.quality})
                 </div>
-                <div className="text-xs text-slate-500 mt-0.5">
+                <div className="text-xs text-slate-600 mt-0.5">
                   Chandrashtama: <b>{result.daily.chandrashtama ? 'Yes' : 'No'}</b> (House{' '}
                   {result.daily.houseFromNatalMoon} from Moon)
                 </div>
@@ -475,7 +426,7 @@ export const AdminChartPage: React.FC = () => {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
+                    <tr className="border-b border-slate-200 text-xs text-slate-600 uppercase">
                       <th className="py-2 pr-3">Planet</th>
                       <th className="py-2 pr-3">Sign</th>
                       <th className="py-2 pr-3">Deg in Sign</th>
@@ -528,14 +479,14 @@ export const AdminChartPage: React.FC = () => {
               <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="text-base font-semibold text-slate-900">Whole-Sign Houses</h2>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-600">
                     Confidence: {result.ascendant.confidence}
                   </span>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-200 text-xs text-slate-500 uppercase">
+                      <tr className="border-b border-slate-200 text-xs text-slate-600 uppercase">
                         <th className="py-1.5 pr-3">House</th>
                         <th className="py-1.5 pr-3">Sign</th>
                         <th className="py-1.5 pr-3">Lord</th>
@@ -563,7 +514,7 @@ export const AdminChartPage: React.FC = () => {
                   <h2 className="text-base font-semibold text-slate-900">
                     Vimshottari Dasha (as of {result.asOfDate})
                   </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-600 mt-0.5">
                     365.25d/yr · Birth balance: {result.dasha.birthBalanceLord} (
                     {result.dasha.birthBalanceYears.toFixed(2)}y)
                   </p>
@@ -648,7 +599,7 @@ export const AdminChartPage: React.FC = () => {
                       </span>
                     </div>
                     {tr.ingressesNext24Months.length === 0 ? (
-                      <p className="text-xs text-slate-500 mt-2">
+                      <p className="text-xs text-slate-600 mt-2">
                         No sign changes within the next 24 months.
                       </p>
                     ) : (
@@ -693,7 +644,7 @@ export const AdminChartPage: React.FC = () => {
                   <h2 className="text-base font-semibold text-slate-900">
                     chartFacts ({Object.keys(result.chartFacts).length} facts)
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     Stable IDs cached in Firestore charts/&#123;uid&#125; for downstream citation
                     validation.
                   </p>
@@ -724,7 +675,7 @@ export const AdminChartPage: React.FC = () => {
                 <div className="overflow-x-auto max-h-96 overflow-y-auto">
                   <table className="w-full text-xs text-left border-collapse">
                     <thead className="sticky top-0 bg-white">
-                      <tr className="border-b border-slate-200 text-slate-500 uppercase">
+                      <tr className="border-b border-slate-200 text-slate-600 uppercase">
                         <th className="py-2 pr-3">Fact ID</th>
                         <th className="py-2 pr-3">Category</th>
                         <th className="py-2 pr-3">Label</th>
@@ -739,7 +690,7 @@ export const AdminChartPage: React.FC = () => {
                           <td className="py-1.5 pr-3 font-mono font-medium text-indigo-800">
                             {f.id}
                           </td>
-                          <td className="py-1.5 pr-3 text-slate-500">{f.category}</td>
+                          <td className="py-1.5 pr-3 text-slate-600">{f.category}</td>
                           <td className="py-1.5 pr-3">{f.label}</td>
                           <td className="py-1.5 pr-3 font-mono">
                             {String(f.value ?? '—')}

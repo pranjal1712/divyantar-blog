@@ -21,7 +21,7 @@ const GLANCE_TEMPLATES: Record<GlanceTab, {label: string; accent: string; points
     accent: '#F7B84F',
     points: [
       {score: 54, status: 'Prepare', reason: 'Refine your shortlist and benchmark roles quietly.'},
-      {score: 62, status: 'Prepare', reason: 'Exploratory calls bring clarity on scope.'},
+      {score: 62, status: 'Prepare', reason: 'Exploratory calls give you a sharper picture of role scope.'},
       {score: 82, status: 'Supportive', reason: 'Strong opening for formal interviews and outreach.'},
       {score: 92, status: 'Supportive', reason: 'Peak window to negotiate role and compensation.'},
       {score: 40, status: 'Careful', reason: 'Avoid rushed jumps; focus on settling cleanly.'},
@@ -337,7 +337,7 @@ const CALENDAR_HIGHLIGHTS: Record<number, HighlightedDate> = {
     day: 14,
     kind: 'best',
     label: 'Best day',
-    note: 'Strong clarity for compensation or scope conversations.',
+    note: 'Strong day for compensation or scope conversations.',
   },
   19: {
     day: 19,
@@ -491,7 +491,7 @@ export const AskAnythingMockCard: React.FC = () => {
       window: timeline.bestRangeShort,
       status: 'Best window',
       color: '#6FE3A5',
-      text: 'Peak clarity for final rounds & written offers.',
+      text: 'Strongest stretch for final rounds & written offers.',
     },
     {
       window: timeline.carefulShort,
@@ -654,10 +654,10 @@ interface DishaDay {
 const DISHA_15_SAMPLE: DishaDay[] = [
   {day: 1, dateLabel: 'Day 1', status: 'Steady', note: 'Clear small admin tasks before starting new threads.'},
   {day: 2, dateLabel: 'Day 2', status: 'Good', note: 'Good momentum for outreach and structured calls.'},
-  {day: 3, dateLabel: 'Day 3', status: 'Good', note: 'High clarity for decisions and writing proposals.'},
+  {day: 3, dateLabel: 'Day 3', status: 'Good', note: 'Strong focus for decisions and writing proposals.'},
   {day: 4, dateLabel: 'Day 4', status: 'Steady', note: 'Keep meetings short and protect afternoon focus.'},
   {day: 5, dateLabel: 'Day 5', status: 'Careful', note: 'Avoid rushed replies; double-check numbers.'},
-  {day: 6, dateLabel: 'Day 6', status: 'Steady', note: 'Reflective pace — good for family check-ins.'},
+  {day: 6, dateLabel: 'Day 6', status: 'Steady', note: 'Quiet pace, good for family check-ins.'},
   {day: 7, dateLabel: 'Day 7', status: 'Good', note: 'Supportive flow for mentorship and alignment.'},
   {day: 8, dateLabel: 'Day 8', status: 'Good', note: 'Strongest day of the fortnight to pitch or close.'},
   {day: 9, dateLabel: 'Day 9', status: 'Good', note: 'Carry forward conversations started yesterday.'},

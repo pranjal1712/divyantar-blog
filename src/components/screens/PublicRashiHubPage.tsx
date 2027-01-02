@@ -25,9 +25,9 @@ export const PublicRashiHubPage: React.FC = () => {
             12 Vedic Rashis &amp; Sidereal Timing Signs
           </h1>
           <p className="text-base leading-relaxed text-[#D4D5EE]">
-            Explore all 12 Vedic Moon signs (Rashis) from Mesh (Aries) to Meena (Pisces) —
-            including ruling planets, core strengths, and how each sign shapes career, money, and
-            relationship timing.
+            Browse all 12 Vedic Moon signs (Rashis) from Mesh (Aries) to Meena (Pisces), with
+            ruling planets, core strengths, and how each sign shapes career, money, and relationship
+            timing.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <a

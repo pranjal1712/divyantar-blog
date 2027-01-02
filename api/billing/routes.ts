@@ -55,10 +55,40 @@ const orderAttributionSchema = z
   })
   .optional();
 
+const callBirthDetailsSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  dob: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/),
+  tob: z.string().trim().max(32).optional().default(''),
+  timeUnknown: z.boolean().optional().default(false),
+  pob: z.string().trim().min(2).max(120),
+  gender: z.enum(['female', 'male', 'non_binary', 'prefer_not_to_say', '']).optional(),
+});
+
+const callBookingDraftSchema = z
+  .object({
+    windows: z
+      .array(
+        z.object({
+          date: z.string().trim().min(8).max(20),
+          slot: z.enum(['Morning', 'Afternoon', 'Evening']),
+        })
+      )
+      .min(2)
+      .max(3),
+    language: z.enum(['English', 'Hindi', 'Hinglish', 'Marathi']),
+    question: z.string().trim().min(3).max(300),
+    topic: z.string().trim().max(60).nullable().optional(),
+    birthDetails: callBirthDetailsSchema,
+    userName: z.string().trim().max(80).optional(),
+    packId: z.string().trim().max(80).nullable().optional(),
+  })
+  .optional();
+
 const razorpayOrderBodySchema = z.object({
   productId: z.string().trim().min(1).max(60),
   personId: z.string().trim().max(80).optional(),
   partnerId: z.string().trim().max(80).optional(),
+  callBookingDraft: callBookingDraftSchema,
   attribution: orderAttributionSchema,
 });
 
@@ -255,6 +285,7 @@ export function createBillingRouter(): Router {
         productId: parsed.data.productId,
         personId: parsed.data.personId,
         partnerId: parsed.data.partnerId,
+        callBookingDraft: parsed.data.callBookingDraft,
         attribution: parsed.data.attribution,
       });
       res.json(result);

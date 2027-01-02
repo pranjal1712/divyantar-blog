@@ -22,16 +22,24 @@ import type {
   ConsoleSourceDb,
   ConsoleUserDetailResponse,
   ConsoleUserRow,
+  ConsoleUserSortField,
   ConsoleUsersResponse,
   ConsoleVerdictAuditFailure,
   ConsoleVerdictAuditResponse,
 } from '../../src/types/consoleData.ts';
+import {
+  extractNormalizedUserAttribution,
+  pickBestAttribution,
+  scoreAttributionRichness,
+  type SourceAttributionInput,
+} from '../../config/sourceAttribution.ts';
 import type {LanguageCode} from '../../src/types/divtara.ts';
 import {getAiCostSummary} from '../ai/costControl.ts';
 import {USD_TO_INR_RATE} from '../ask/traceBuilder.ts';
 import {validateVerdictTextConsistency} from '../ask/verdictConsistency.ts';
+import {extractExistingAttributionFromUserDoc} from '../auth/attributionServer.ts';
 import {getIstDateString} from '../daily/ist.ts';
-import {getAdminDb, getLegacyAdminDb} from '../firebaseAdmin.ts';
+import {getAdminDb, getLegacyAdminDb, normalizeE164Phone} from '../firebaseAdmin.ts';
 import {getAstroRuleById, saveAstroRule} from '../rules/store.ts';
 import {listAllFunnelEvents} from '../surveys/service.ts';
 import {
@@ -151,6 +159,7 @@ interface CursorPayload {
   createdAt: string;
   id: string;
   sourceDb?: ConsoleSourceDb;
+  offset?: number;
 }
 
 export function encodeConsoleCursor(payload: CursorPayload): string {
@@ -166,6 +175,9 @@ export function decodeConsoleCursor(cursor: string | undefined): CursorPayload |
         createdAt: parsed.createdAt,
         id: parsed.id,
         sourceDb: parsed.sourceDb === 'beta1' ? 'beta1' : 'prod',
+        ...(typeof parsed.offset === 'number' && Number.isFinite(parsed.offset) && parsed.offset >= 0
+          ? {offset: Math.floor(parsed.offset)}
+          : {}),
       };
     }
     return null;
@@ -215,30 +227,202 @@ function extractUserBirthTime(data: Record<string, unknown>): string {
   return rawTime;
 }
 
+function extractAttributionFromUserData(
+  data: Record<string, unknown>
+): SourceAttributionInput | null {
+  return extractExistingAttributionFromUserDoc(data);
+}
+
+function getRawPhoneFromUserData(data: Record<string, unknown>): string {
+  return String(data.phone ?? data.phoneNumber ?? '').trim();
+}
+
+function getDocSignedUpAtIso(data: Record<string, unknown>): string {
+  return (
+    toIsoStringSafe(data.createdAt) ||
+    toIsoStringSafe(data.signedUpAt) ||
+    toIsoStringSafe(data.lastPhoneLoginAt) ||
+    toIsoStringSafe(data.updatedAt) ||
+    ''
+  );
+}
+
+function getDocLastActiveAtIso(data: Record<string, unknown>, fallbackSignedUpAt: string): string {
+  const candidates = [
+    toIsoStringSafe(data.lastActiveAt),
+    toIsoStringSafe(data.updatedAt),
+    toIsoStringSafe(data.lastPhoneLoginAt),
+    fallbackSignedUpAt,
+  ].filter(Boolean);
+  if (candidates.length === 0) return '';
+  candidates.sort((a, b) => b.localeCompare(a));
+  return candidates[0];
+}
+
+function scoreUserDocPrimaryness(data: Record<string, unknown>): number {
+  let score = 0;
+  if (data.onboardingCompleted === true) score += 100;
+  if (String(data.name ?? data.displayName ?? '').trim()) score += 40;
+  if (String(data.birthDate ?? data.dob ?? '').trim()) score += 40;
+  if (data.consent && typeof data.consent === 'object') score += 20;
+  const attr = extractAttributionFromUserData(data);
+  if (attr) score += 15 + Math.min(35, scoreAttributionRichness(attr));
+  if (toIsoStringSafe(data.createdAt)) score += 10;
+  return score;
+}
+
+interface GroupedPersonUser {
+  groupKey: string;
+  primaryUid: string;
+  uids: string[];
+  mergedData: Record<string, unknown>;
+  bestDocAttribution: SourceAttributionInput | null;
+  signedUpAt: string;
+  lastActiveAt: string;
+  isTestAccount: boolean;
+}
+
+/**
+ * Strictly read-only in-memory grouping of user documents by normalized E.164 phone number.
+ * Never mutates or merges any Firestore documents.
+ */
+function groupUserDocsByPhone(
+  rawDocs: Array<{id: string; data: Record<string, unknown>}>,
+  includeTestData: boolean
+): GroupedPersonUser[] {
+  const buckets = new Map<string, Array<{id: string; data: Record<string, unknown>}>>();
+
+  for (const entry of rawDocs) {
+    if (!includeTestData && isQaTestAccount(entry.id, entry.data)) {
+      continue;
+    }
+    const rawPhone = getRawPhoneFromUserData(entry.data);
+    const normPhone = rawPhone ? normalizeE164Phone(rawPhone) : null;
+    const groupKey = normPhone ? `phone:${normPhone}` : `uid:${entry.id}`;
+    const list = buckets.get(groupKey);
+    if (list) {
+      list.push(entry);
+    } else {
+      buckets.set(groupKey, [entry]);
+    }
+  }
+
+  const grouped: GroupedPersonUser[] = [];
+  for (const [groupKey, docs] of buckets.entries()) {
+    const sorted = [...docs].sort((a, b) => {
+      const scoreDiff = scoreUserDocPrimaryness(b.data) - scoreUserDocPrimaryness(a.data);
+      if (scoreDiff !== 0) return scoreDiff;
+      const ca = getDocSignedUpAtIso(a.data) || '9999';
+      const cb = getDocSignedUpAtIso(b.data) || '9999';
+      return ca.localeCompare(cb) || a.id.localeCompare(b.id);
+    });
+
+    const primary = sorted[0];
+    const mergedData: Record<string, unknown> = {...primary.data};
+    const uids = Array.from(new Set(sorted.map((d) => d.id)));
+
+    let earliestSignedUp = '';
+    let latestActive = '';
+    let anyTestAccount = false;
+    const attrCandidates: Array<SourceAttributionInput | null> = [];
+
+    for (const d of sorted) {
+      if (isQaTestAccount(d.id, d.data)) anyTestAccount = true;
+      attrCandidates.push(extractAttributionFromUserData(d.data));
+
+      const sAt = getDocSignedUpAtIso(d.data);
+      if (sAt && (!earliestSignedUp || sAt < earliestSignedUp)) {
+        earliestSignedUp = sAt;
+      }
+      const lAt = getDocLastActiveAtIso(d.data, sAt);
+      if (lAt && (!latestActive || lAt > latestActive)) {
+        latestActive = lAt;
+      }
+
+      // Backfill blank display fields from sibling docs in memory only
+      if (!String(mergedData.name ?? mergedData.displayName ?? '').trim()) {
+        const siblingName = String(d.data.name ?? d.data.displayName ?? '').trim();
+        if (siblingName) mergedData.name = siblingName;
+      }
+      if (!getRawPhoneFromUserData(mergedData)) {
+        const siblingPhone = getRawPhoneFromUserData(d.data);
+        if (siblingPhone) mergedData.phone = siblingPhone;
+      }
+      if (!String(mergedData.birthDate ?? mergedData.dob ?? '').trim()) {
+        const siblingDob = String(d.data.birthDate ?? d.data.dob ?? '').trim();
+        if (siblingDob) mergedData.birthDate = siblingDob;
+      }
+      if (!String(mergedData.birthPlace ?? mergedData.birthCity ?? mergedData.placeOfBirth ?? '').trim()) {
+        const siblingPlace = String(d.data.birthPlace ?? d.data.birthCity ?? d.data.placeOfBirth ?? '').trim();
+        if (siblingPlace) mergedData.birthPlace = siblingPlace;
+      }
+      if (extractUserBirthTime(mergedData) === 'unknown' && extractUserBirthTime(d.data) !== 'unknown') {
+        mergedData.birthTime = d.data.birthTime;
+        mergedData.birthTimeKnown = d.data.birthTimeKnown;
+        mergedData.timeConfidence = d.data.timeConfidence;
+      }
+      if (!String(mergedData.gender ?? '').trim()) {
+        const siblingGender = String(d.data.gender ?? '').trim();
+        if (siblingGender) mergedData.gender = siblingGender;
+      }
+      if (!String(mergedData.language ?? '').trim() && String(d.data.language ?? '').trim()) {
+        mergedData.language = d.data.language;
+      }
+    }
+
+    const bestDocAttribution = pickBestAttribution(attrCandidates);
+    grouped.push({
+      groupKey,
+      primaryUid: primary.id,
+      uids,
+      mergedData,
+      bestDocAttribution,
+      signedUpAt: earliestSignedUp,
+      lastActiveAt: latestActive || earliestSignedUp,
+      isTestAccount: anyTestAccount,
+    });
+  }
+
+  return grouped;
+}
+
 function normalizeUserRow(
   uid: string,
   data: Record<string, unknown>,
   sourceDb: ConsoleSourceDb,
-  counts?: {questionsCount: number; familyMembersCount: number}
+  enrichment?: {
+    questionsCount?: number;
+    familyMembersCount?: number;
+    purchasesCount?: number;
+    revenueInr?: number;
+    fallbackAttribution?: SourceAttributionInput | null;
+    bestDocAttribution?: SourceAttributionInput | null;
+    signedUpAtOverride?: string;
+    lastActiveAtOverride?: string;
+    isTestAccountOverride?: boolean;
+  }
 ): ConsoleUserRow {
   const birthPlace =
     String(data.birthPlace ?? data.birthCity ?? data.placeOfBirth ?? '').trim() || '—';
   const dob = String(data.birthDate ?? data.dob ?? '').trim() || '—';
-  const signedUpAt =
-    toIsoStringSafe(data.createdAt) ||
-    toIsoStringSafe(data.signedUpAt) ||
-    toIsoStringSafe(data.updatedAt) ||
-    '';
+  const signedUpAt = enrichment?.signedUpAtOverride ?? getDocSignedUpAtIso(data);
   const lastActiveAt =
-    toIsoStringSafe(data.lastActiveAt) ||
-    toIsoStringSafe(data.updatedAt) ||
-    signedUpAt;
+    enrichment?.lastActiveAtOverride ?? getDocLastActiveAtIso(data, signedUpAt);
+
+  const docAttr =
+    enrichment?.bestDocAttribution !== undefined
+      ? enrichment.bestDocAttribution
+      : extractAttributionFromUserData(data);
+  const attrInput = pickBestAttribution([docAttr, enrichment?.fallbackAttribution ?? null]);
+  const attr = extractNormalizedUserAttribution(attrInput, {
+    createdAt: signedUpAt || undefined,
+  });
 
   return {
     uid,
     sourceDb,
     name: String(data.name ?? data.displayName ?? '').trim() || '—',
-    phone: String(data.phone ?? data.phoneNumber ?? '').trim() || '—',
+    phone: getRawPhoneFromUserData(data) || '—',
     dob,
     birthTime: extractUserBirthTime(data),
     birthPlace,
@@ -246,9 +430,15 @@ function normalizeUserRow(
     language: String(data.language ?? 'hinglish').trim().toLowerCase() || 'hinglish',
     signedUpAt,
     lastActiveAt,
-    questionsCount: counts?.questionsCount ?? 0,
-    familyMembersCount: counts?.familyMembersCount ?? 0,
-    isTestAccount: isQaTestAccount(uid, data),
+    questionsCount: enrichment?.questionsCount ?? 0,
+    familyMembersCount: enrichment?.familyMembersCount ?? 0,
+    source: attr.source,
+    campaign: attr.campaign,
+    adName: attr.adName,
+    landingPage: attr.landingPage,
+    purchasesCount: enrichment?.purchasesCount ?? 0,
+    revenueInr: Math.round((enrichment?.revenueInr ?? 0) * 100) / 100,
+    isTestAccount: enrichment?.isTestAccountOverride ?? isQaTestAccount(uid, data),
   };
 }
 
@@ -750,8 +940,153 @@ export interface ListUsersParams {
   from?: string;
   to?: string;
   language?: string;
+  source?: string;
+  campaign?: string;
+  sortBy?: ConsoleUserSortField;
+  sortDir?: 'asc' | 'desc';
   includeTestData?: boolean;
   includeBeta1?: boolean;
+}
+
+async function fetchUserPurchaseStatsAndFallbackAttr(
+  db: Firestore,
+  uids: string | string[],
+  needsAttrFallback: boolean
+): Promise<{
+  purchasesCount: number;
+  revenueInr: number;
+  fallbackAttribution: SourceAttributionInput | null;
+}> {
+  const uidList = Array.from(
+    new Set((Array.isArray(uids) ? uids : [uids]).map((u) => u.trim()).filter(Boolean))
+  );
+  if (uidList.length === 0) {
+    return {purchasesCount: 0, revenueInr: 0, fallbackAttribution: null};
+  }
+
+  const [purchaseSnaps, eventSnaps] = await Promise.all([
+    Promise.all(
+      uidList.map((uid) =>
+        db
+          .collection('purchases')
+          .where('uid', '==', uid)
+          .limit(100)
+          .get()
+          .catch(() => null)
+      )
+    ),
+    needsAttrFallback
+      ? Promise.all(
+          uidList.map((uid) =>
+            db
+              .collection('analyticsEvents')
+              .where('uid', '==', uid)
+              .limit(15)
+              .get()
+              .catch(() => null)
+          )
+        )
+      : Promise.resolve([]),
+  ]);
+
+  let purchasesCount = 0;
+  let revenueInr = 0;
+  const seenPurchaseIds = new Set<string>();
+  const purchaseAttrs: SourceAttributionInput[] = [];
+
+  for (const snap of purchaseSnaps) {
+    if (!snap) continue;
+    for (const d of snap.docs) {
+      if (seenPurchaseIds.has(d.id)) continue;
+      seenPurchaseIds.add(d.id);
+      const data = (d.data() ?? {}) as Record<string, unknown>;
+      const attr = extractAttributionFromUserData(data);
+      if (attr) purchaseAttrs.push(attr);
+      const status = String(data.status ?? '').trim().toLowerCase();
+      if (status === 'paid') {
+        purchasesCount += 1;
+        const amt =
+          typeof data.amountInr === 'number' && Number.isFinite(data.amountInr)
+            ? data.amountInr
+            : typeof data.amountPaise === 'number' && Number.isFinite(data.amountPaise)
+              ? data.amountPaise / 100
+              : 0;
+        revenueInr += amt;
+      }
+    }
+  }
+
+  const allEventDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+  for (const snap of eventSnaps) {
+    if (snap) allEventDocs.push(...snap.docs);
+  }
+  const eventAttrs: SourceAttributionInput[] = [];
+  if (allEventDocs.length > 0) {
+    allEventDocs.sort((a, b) => {
+      const ta = toIsoStringSafe((a.data() as Record<string, unknown>)?.createdAt);
+      const tb = toIsoStringSafe((b.data() as Record<string, unknown>)?.createdAt);
+      return ta.localeCompare(tb);
+    });
+    for (const d of allEventDocs) {
+      const attr = extractAttributionFromUserData((d.data() ?? {}) as Record<string, unknown>);
+      if (attr) eventAttrs.push(attr);
+    }
+  }
+
+  return {
+    purchasesCount,
+    revenueInr: Math.round(revenueInr * 100) / 100,
+    fallbackAttribution: pickBestAttribution([...eventAttrs, ...purchaseAttrs]),
+  };
+}
+
+async function countAsksAndMembersForUids(
+  db: Firestore,
+  uids: string[]
+): Promise<{questionsCount: number; familyMembersCount: number}> {
+  const uniqueUids = Array.from(new Set(uids.filter(Boolean)));
+  if (uniqueUids.length === 0) return {questionsCount: 0, familyMembersCount: 0};
+  const counts = await Promise.all(
+    uniqueUids.map(async (uid) => {
+      const [qCnt, mCnt] = await Promise.all([
+        safeCount(db.collection('asks').where('uid', '==', uid)),
+        safeCount(db.collection('users').doc(uid).collection('members')),
+      ]);
+      return {qCnt, mCnt};
+    })
+  );
+  return {
+    questionsCount: counts.reduce((sum, c) => sum + c.qCnt, 0),
+    familyMembersCount: counts.reduce((sum, c) => sum + c.mCnt, 0),
+  };
+}
+
+function sortConsoleUserRows(
+  rows: ConsoleUserRow[],
+  sortBy?: ConsoleUserSortField,
+  sortDir: 'asc' | 'desc' = 'desc'
+): ConsoleUserRow[] {
+  const field: ConsoleUserSortField = sortBy ?? 'signedUpAt';
+  const dir = sortDir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    switch (field) {
+      case 'source':
+        return a.source.localeCompare(b.source) * dir || b.signedUpAt.localeCompare(a.signedUpAt);
+      case 'campaign':
+        return a.campaign.localeCompare(b.campaign) * dir || b.signedUpAt.localeCompare(a.signedUpAt);
+      case 'questionsCount':
+        return (a.questionsCount - b.questionsCount) * dir || b.signedUpAt.localeCompare(a.signedUpAt);
+      case 'purchasesCount':
+        return (a.purchasesCount - b.purchasesCount) * dir || b.signedUpAt.localeCompare(a.signedUpAt);
+      case 'revenueInr':
+        return (a.revenueInr - b.revenueInr) * dir || b.signedUpAt.localeCompare(a.signedUpAt);
+      case 'lastActiveAt':
+        return a.lastActiveAt.localeCompare(b.lastActiveAt) * dir;
+      case 'signedUpAt':
+      default:
+        return a.signedUpAt.localeCompare(b.signedUpAt) * dir || a.uid.localeCompare(b.uid);
+    }
+  });
 }
 
 async function fetchUserPageFromDb(
@@ -760,111 +1095,188 @@ async function fetchUserPageFromDb(
   params: ListUsersParams,
   cursorObj: CursorPayload | null,
   targetCount: number
-): Promise<{rows: ConsoleUserRow[]; nextCursor: CursorPayload | null; hasMore: boolean}> {
+): Promise<{
+  rows: ConsoleUserRow[];
+  nextCursor: CursorPayload | null;
+  hasMore: boolean;
+  availableSources: string[];
+}> {
   const fromIso = normalizeDateBound(params.from, false);
   const toIso = normalizeDateBound(params.to, true);
   const langFilter = String(params.language ?? '').trim().toLowerCase();
+  const sourceFilter = String(params.source ?? '').trim().toLowerCase();
+  const campaignFilter = String(params.campaign ?? '').trim().toLowerCase();
   const searchRaw = String(params.search ?? '').trim().toLowerCase();
   const searchDigits = searchRaw.replace(/\D/g, '');
   const includeTestData = params.includeTestData === true;
+  const hasSourceOrCampaignFilter =
+    (Boolean(sourceFilter) && sourceFilter !== 'all') || Boolean(campaignFilter);
 
-  const matched: ConsoleUserRow[] = [];
-  let scanCursorCreatedAt: string | null = cursorObj?.createdAt ?? null;
-  let scanCursorId: string | null = cursorObj?.id ?? null;
-  let exhausted = false;
-  const maxBatches = 6;
-  const batchLimit = Math.max(targetCount + 10, 60);
+  // Bounded read of users so sibling docs sharing a phone number (including stub docs without createdAt)
+  // are always grouped into a single row on read without touching Firestore records.
+  const snap = await db.collection('users').limit(3000).get();
+  const rawDocs = snap.docs.map((doc) => ({
+    id: doc.id,
+    data: (doc.data() ?? {}) as Record<string, unknown>,
+  }));
+  const groupedPeople = groupUserDocsByPhone(rawDocs, includeTestData);
 
-  for (let batch = 0; batch < maxBatches && matched.length < targetCount + 1 && !exhausted; batch++) {
-    let q: FirebaseFirestore.Query = db.collection('users');
-    if (fromIso) q = q.where('createdAt', '>=', fromIso);
-    if (toIso) q = q.where('createdAt', '<=', toIso);
-    q = q.orderBy('createdAt', 'desc');
-    if (scanCursorCreatedAt !== null) {
-      q = q.startAfter(scanCursorCreatedAt);
+  // Default order: newest signup first (tie-broken by primaryUid)
+  groupedPeople.sort(
+    (a, b) => b.signedUpAt.localeCompare(a.signedUpAt) || a.primaryUid.localeCompare(b.primaryUid)
+  );
+
+  const seenSources = new Set<string>();
+  const filtered: Array<{
+    person: GroupedPersonUser;
+    row: ConsoleUserRow;
+    preloadedPurchaseMeta?: {
+      purchasesCount: number;
+      revenueInr: number;
+      fallbackAttribution: SourceAttributionInput | null;
+    };
+  }> = [];
+
+  for (const person of groupedPeople) {
+    if (fromIso && (!person.signedUpAt || person.signedUpAt < fromIso)) continue;
+    if (toIso && (!person.signedUpAt || person.signedUpAt > toIso)) continue;
+
+    let row = normalizeUserRow(person.primaryUid, person.mergedData, sourceDb, {
+      bestDocAttribution: person.bestDocAttribution,
+      signedUpAtOverride: person.signedUpAt,
+      lastActiveAtOverride: person.lastActiveAt,
+      isTestAccountOverride: person.isTestAccount,
+    });
+
+    if (langFilter && langFilter !== 'all' && row.language !== langFilter) {
+      continue;
     }
-    q = q.limit(batchLimit);
 
-    const snap = await q.get();
-    if (snap.docs.length === 0) {
-      exhausted = true;
-      break;
+    if (searchRaw) {
+      const maskedForSearch = maskUserRowForRole(row, params.role);
+      // Analyst can only search masked fields (initials / masked phone / uid) so raw PII cannot be oracle-probed
+      const haystackName =
+        params.role === 'analyst' ? maskedForSearch.name.toLowerCase() : row.name.toLowerCase();
+      const haystackPhone =
+        params.role === 'owner' ? row.phone.replace(/\D/g, '') : maskedForSearch.phone.toLowerCase();
+      const matchName = haystackName.includes(searchRaw);
+      const matchUid = person.uids.some((u) => u.toLowerCase().includes(searchRaw));
+      const matchPhone =
+        params.role === 'owner'
+          ? searchDigits.length > 0 && haystackPhone.includes(searchDigits)
+          : haystackPhone.includes(searchRaw) ||
+            (searchDigits.length >= 2 &&
+              row.phone.replace(/\D/g, '').endsWith(searchDigits) &&
+              params.role === 'astrologer');
+      if (!matchName && !matchUid && !matchPhone) {
+        continue;
+      }
     }
 
-    for (const doc of snap.docs) {
-      const data = (doc.data() ?? {}) as Record<string, unknown>;
-      const createdAt = toIsoStringSafe(data.createdAt);
-
-      // Skip already-returned tie-breaker doc on exact same timestamp
-      if (scanCursorCreatedAt !== null && createdAt === scanCursorCreatedAt && doc.id === scanCursorId) {
-        continue;
-      }
-
-      scanCursorCreatedAt = createdAt;
-      scanCursorId = doc.id;
-
-      if (!includeTestData && isQaTestAccount(doc.id, data)) {
-        continue;
-      }
-
-      const row = normalizeUserRow(doc.id, data, sourceDb);
-      if (langFilter && langFilter !== 'all' && row.language !== langFilter) {
-        continue;
-      }
-
-      if (searchRaw) {
-        const maskedForSearch = maskUserRowForRole(row, params.role);
-        // Analyst can only search masked fields (initials / masked phone / uid) so raw PII cannot be oracle-probed
-        const haystackName =
-          params.role === 'analyst' ? maskedForSearch.name.toLowerCase() : row.name.toLowerCase();
-        const haystackPhone =
-          params.role === 'owner' ? row.phone.replace(/\D/g, '') : maskedForSearch.phone.toLowerCase();
-        const matchName = haystackName.includes(searchRaw);
-        const matchUid = row.uid.toLowerCase().includes(searchRaw);
-        const matchPhone =
-          params.role === 'owner'
-            ? searchDigits.length > 0 && haystackPhone.includes(searchDigits)
-            : haystackPhone.includes(searchRaw) ||
-              (searchDigits.length >= 2 && row.phone.replace(/\D/g, '').endsWith(searchDigits) && params.role === 'astrologer');
-        if (!matchName && !matchUid && !matchPhone) {
-          continue;
+    let preloadedPurchaseMeta:
+      | {
+          purchasesCount: number;
+          revenueInr: number;
+          fallbackAttribution: SourceAttributionInput | null;
         }
-      }
+      | undefined;
 
-      matched.push(row);
-      if (matched.length >= targetCount + 1) {
-        break;
+    // If filtering by source/campaign and user docs lack strong attribution, check fallback events/purchases
+    if (hasSourceOrCampaignFilter && scoreAttributionRichness(person.bestDocAttribution) < 15) {
+      preloadedPurchaseMeta = await fetchUserPurchaseStatsAndFallbackAttr(db, person.uids, true);
+      if (preloadedPurchaseMeta.fallbackAttribution) {
+        row = normalizeUserRow(person.primaryUid, person.mergedData, sourceDb, {
+          bestDocAttribution: person.bestDocAttribution,
+          fallbackAttribution: preloadedPurchaseMeta.fallbackAttribution,
+          purchasesCount: preloadedPurchaseMeta.purchasesCount,
+          revenueInr: preloadedPurchaseMeta.revenueInr,
+          signedUpAtOverride: person.signedUpAt,
+          lastActiveAtOverride: person.lastActiveAt,
+          isTestAccountOverride: person.isTestAccount,
+        });
       }
     }
 
-    if (snap.docs.length < batchLimit) {
-      exhausted = true;
+    seenSources.add(row.source);
+
+    if (sourceFilter && sourceFilter !== 'all' && row.source.toLowerCase() !== sourceFilter) {
+      continue;
+    }
+    if (campaignFilter && !row.campaign.toLowerCase().includes(campaignFilter)) {
+      continue;
+    }
+
+    filtered.push({person, row, preloadedPurchaseMeta});
+  }
+
+  // Resolve starting offset from cursor cleanly (zero duplicates, zero skipped rows)
+  let startIndex = 0;
+  if (cursorObj) {
+    if (typeof cursorObj.offset === 'number') {
+      startIndex = Math.min(filtered.length, Math.max(0, cursorObj.offset));
+    } else {
+      const exactIdx = filtered.findIndex(
+        (item) => item.row.uid === cursorObj.id && item.row.signedUpAt === cursorObj.createdAt
+      );
+      if (exactIdx >= 0) {
+        startIndex = exactIdx + 1;
+      } else {
+        const afterIdx = filtered.findIndex((item) => item.row.signedUpAt < cursorObj.createdAt);
+        startIndex = afterIdx >= 0 ? afterIdx : filtered.length;
+      }
     }
   }
 
-  const hasMore = matched.length > targetCount;
-  const pageRows = hasMore ? matched.slice(0, targetCount) : matched;
-  const lastRow = pageRows[pageRows.length - 1];
-  const nextCursor =
+  const pageSlice = filtered.slice(startIndex, startIndex + targetCount);
+  const hasMore = startIndex + targetCount < filtered.length;
+  const lastRow = pageSlice[pageSlice.length - 1]?.row;
+  const nextCursor: CursorPayload | null =
     hasMore && lastRow
-      ? {createdAt: lastRow.signedUpAt, id: lastRow.uid, sourceDb}
+      ? {
+          createdAt: lastRow.signedUpAt,
+          id: lastRow.uid,
+          sourceDb,
+          offset: startIndex + pageSlice.length,
+        }
       : null;
 
-  // Enrich page rows (<= 50 rows) with .count().get() for questions & family members
+  // Enrich page rows (<= 50 grouped people) with summed counts, purchases, revenue, and fallback attribution across all sibling UIDs
   const enriched = await Promise.all(
-    pageRows.map(async (row) => {
-      const [questionsCount, familyMembersCount] = await Promise.all([
-        safeCount(db.collection('asks').where('uid', '==', row.uid)),
-        safeCount(db.collection('users').doc(row.uid).collection('members')),
+    pageSlice.map(async ({person, preloadedPurchaseMeta}) => {
+      const needsFallback = scoreAttributionRichness(person.bestDocAttribution) < 15;
+      const [counts, purchaseMeta] = await Promise.all([
+        countAsksAndMembersForUids(db, person.uids),
+        preloadedPurchaseMeta
+          ? Promise.resolve(preloadedPurchaseMeta)
+          : fetchUserPurchaseStatsAndFallbackAttr(db, person.uids, needsFallback),
       ]);
-      return maskUserRowForRole(
-        {...row, questionsCount, familyMembersCount},
-        params.role
-      );
+      const fullRow = normalizeUserRow(person.primaryUid, person.mergedData, sourceDb, {
+        bestDocAttribution: person.bestDocAttribution,
+        questionsCount: counts.questionsCount,
+        familyMembersCount: counts.familyMembersCount,
+        purchasesCount: purchaseMeta.purchasesCount,
+        revenueInr: purchaseMeta.revenueInr,
+        fallbackAttribution: purchaseMeta.fallbackAttribution,
+        signedUpAtOverride: person.signedUpAt,
+        lastActiveAtOverride: person.lastActiveAt,
+        isTestAccountOverride: person.isTestAccount,
+      });
+      seenSources.add(fullRow.source);
+      return maskUserRowForRole(fullRow, params.role);
     })
   );
 
-  return {rows: enriched, nextCursor, hasMore};
+  const sorted =
+    params.sortBy && (params.sortBy !== 'signedUpAt' || params.sortDir === 'asc')
+      ? sortConsoleUserRows(enriched, params.sortBy, params.sortDir ?? 'desc')
+      : enriched;
+
+  return {
+    rows: sorted,
+    nextCursor,
+    hasMore,
+    availableSources: Array.from(seenSources).sort(),
+  };
 }
 
 export async function listConsoleUsers(params: ListUsersParams): Promise<ConsoleUsersResponse> {
@@ -880,26 +1292,37 @@ export async function listConsoleUsers(params: ListUsersParams): Promise<Console
       pageSize,
       hasMore: res.hasMore,
       role: params.role,
+      availableSources: res.availableSources,
     };
   }
 
-  // Merged prod + beta-1 read-only view (deduplicated by uid, preferring prod)
+  // Merged prod + beta-1 read-only view (deduplicated by phone when available, else uid, preferring prod)
   const [prodRes, legacyRes] = await Promise.all([
     fetchUserPageFromDb(dbs[0].db, 'prod', params, cursorObj, pageSize),
     fetchUserPageFromDb(dbs[1].db, 'beta1', params, cursorObj, pageSize),
   ]);
 
-  const byUid = new Map<string, ConsoleUserRow>();
-  for (const r of prodRes.rows) byUid.set(r.uid, r);
+  const byPerson = new Map<string, ConsoleUserRow>();
+  const getKey = (r: ConsoleUserRow) => {
+    const norm = r.phone && r.phone !== '—' ? normalizeE164Phone(r.phone) : null;
+    return norm ? `phone:${norm}` : `uid:${r.uid}`;
+  };
+  for (const r of prodRes.rows) byPerson.set(getKey(r), r);
   for (const r of legacyRes.rows) {
-    if (!byUid.has(r.uid)) byUid.set(r.uid, r);
+    const key = getKey(r);
+    if (!byPerson.has(key)) byPerson.set(key, r);
   }
-  const merged = Array.from(byUid.values()).sort((a, b) =>
-    b.signedUpAt.localeCompare(a.signedUpAt)
+  const merged = sortConsoleUserRows(
+    Array.from(byPerson.values()),
+    params.sortBy ?? 'signedUpAt',
+    params.sortDir ?? 'desc'
   );
   const hasMore = merged.length > pageSize || prodRes.hasMore || legacyRes.hasMore;
   const pageItems = merged.slice(0, pageSize);
   const last = pageItems[pageItems.length - 1];
+  const availableSources = Array.from(
+    new Set([...prodRes.availableSources, ...legacyRes.availableSources])
+  ).sort();
 
   return {
     items: pageItems,
@@ -910,6 +1333,7 @@ export async function listConsoleUsers(params: ListUsersParams): Promise<Console
     pageSize,
     hasMore,
     role: params.role,
+    availableSources,
   };
 }
 
@@ -952,36 +1376,99 @@ export async function getConsoleUserDetail(params: {
     return null;
   }
 
-  const userData = (userSnap.data() ?? {}) as Record<string, unknown>;
+  const primaryRawData = (userSnap.data() ?? {}) as Record<string, unknown>;
+  const rawPhone = getRawPhoneFromUserData(primaryRawData);
+  const normPhone = rawPhone ? normalizeE164Phone(rawPhone) : null;
+
+  // Read-only sibling lookup by normalized phone so a person's combined history & best attribution show together
+  const groupDocs: Array<{id: string; data: Record<string, unknown>}> = [
+    {id: uid, data: primaryRawData},
+  ];
+  if (normPhone) {
+    const [byPhoneSnap, byPhoneNumSnap] = await Promise.all([
+      db.collection('users').where('phone', '==', normPhone).limit(10).get().catch(() => null),
+      db.collection('users').where('phoneNumber', '==', normPhone).limit(5).get().catch(() => null),
+    ]);
+    const seenIds = new Set<string>([uid]);
+    for (const snap of [byPhoneSnap, byPhoneNumSnap]) {
+      if (!snap) continue;
+      for (const d of snap.docs) {
+        if (seenIds.has(d.id)) continue;
+        seenIds.add(d.id);
+        groupDocs.push({id: d.id, data: (d.data() ?? {}) as Record<string, unknown>});
+      }
+    }
+  }
+
+  const grouped = groupUserDocsByPhone(groupDocs, true)[0];
+  const mergedData = grouped?.mergedData ?? primaryRawData;
+  const allUids = grouped?.uids ?? [uid];
+  const bestDocAttr = grouped?.bestDocAttribution ?? extractAttributionFromUserData(primaryRawData);
+
   const userLookup = {
-    name: String(userData.name ?? userData.displayName ?? '').trim() || '—',
-    phone: String(userData.phone ?? userData.phoneNumber ?? '').trim() || '—',
+    name: String(mergedData.name ?? mergedData.displayName ?? '').trim() || '—',
+    phone: getRawPhoneFromUserData(mergedData) || '—',
   };
 
-  const [membersSnap, asksSnap] = await Promise.all([
-    db.collection('users').doc(uid).collection('members').limit(50).get(),
-    db
-      .collection('asks')
-      .where('uid', '==', uid)
-      .orderBy('createdAt', 'asc')
-      .limit(200)
-      .get()
-      .catch(() => db.collection('asks').where('uid', '==', uid).limit(200).get()),
+  const needsFallback = scoreAttributionRichness(bestDocAttr) < 15;
+  const [membersSnaps, asksSnaps, purchaseMeta] = await Promise.all([
+    Promise.all(
+      allUids.map((u) =>
+        db.collection('users').doc(u).collection('members').limit(50).get().catch(() => null)
+      )
+    ),
+    Promise.all(
+      allUids.map((u) =>
+        db
+          .collection('asks')
+          .where('uid', '==', u)
+          .orderBy('createdAt', 'asc')
+          .limit(200)
+          .get()
+          .catch(() =>
+            db.collection('asks').where('uid', '==', u).limit(200).get().catch(() => null)
+          )
+      )
+    ),
+    fetchUserPurchaseStatsAndFallbackAttr(db, allUids, needsFallback),
   ]);
 
-  const familyMembers = membersSnap.docs
-    .map((d) => normalizeFamilyMember(d.id, (d.data() ?? {}) as Record<string, unknown>))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const seenMemberIds = new Set<string>();
+  const familyMembers: ConsoleFamilyMemberDetail[] = [];
+  for (const snap of membersSnaps) {
+    if (!snap) continue;
+    for (const d of snap.docs) {
+      if (seenMemberIds.has(d.id)) continue;
+      seenMemberIds.add(d.id);
+      familyMembers.push(normalizeFamilyMember(d.id, (d.data() ?? {}) as Record<string, unknown>));
+    }
+  }
+  familyMembers.sort((a, b) => a.name.localeCompare(b.name));
 
-  const asks = asksSnap.docs
-    .map((d) =>
-      normalizeAskItem(d.id, (d.data() ?? {}) as Record<string, unknown>, actualSourceDb, userLookup)
-    )
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const seenAskIds = new Set<string>();
+  const asks: ConsoleAskThreadItem[] = [];
+  for (const snap of asksSnaps) {
+    if (!snap) continue;
+    for (const d of snap.docs) {
+      if (seenAskIds.has(d.id)) continue;
+      seenAskIds.add(d.id);
+      asks.push(
+        normalizeAskItem(d.id, (d.data() ?? {}) as Record<string, unknown>, actualSourceDb, userLookup)
+      );
+    }
+  }
+  asks.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-  const profile = normalizeUserRow(uid, userData, actualSourceDb, {
+  const profile = normalizeUserRow(uid, mergedData, actualSourceDb, {
+    bestDocAttribution: bestDocAttr,
     questionsCount: asks.length,
     familyMembersCount: familyMembers.length,
+    purchasesCount: purchaseMeta.purchasesCount,
+    revenueInr: purchaseMeta.revenueInr,
+    fallbackAttribution: purchaseMeta.fallbackAttribution,
+    signedUpAtOverride: grouped?.signedUpAt,
+    lastActiveAtOverride: grouped?.lastActiveAt,
+    isTestAccountOverride: grouped?.isTestAccount,
   });
 
   return maskUserDetailForRole({profile, familyMembers, asks}, params.role);
@@ -1316,9 +1803,15 @@ export async function exportConsoleUsersCsv(
     'Birth Place',
     'Gender',
     'Language',
+    'Source',
+    'Campaign',
+    'Ad Name',
+    'Landing Page',
     'Signed Up',
     'Last Active',
     'Questions Count',
+    'Purchases',
+    'Revenue (INR)',
     'Family Members Count',
   ];
   const dataRows = rows.map((u) => [
@@ -1331,9 +1824,15 @@ export async function exportConsoleUsersCsv(
     u.birthPlace,
     u.gender,
     u.language,
+    u.source,
+    u.campaign,
+    u.adName || '—',
+    u.landingPage,
     u.signedUpAt,
     u.lastActiveAt,
     u.questionsCount,
+    u.purchasesCount,
+    u.revenueInr,
     u.familyMembersCount,
   ]);
   const stamp = new Date().toISOString().slice(0, 10);

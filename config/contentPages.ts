@@ -90,7 +90,7 @@ export interface TopicPageContent {
 export const HOME_FAQS_EN: readonly FaqItem[] = [
   {
     q: 'How accurate are Divyantar answers?',
-    a: 'Every reading starts from deterministic Vedic planetary math, dashas, and transits for your exact birth chart — mapping supportive and careful timing windows rather than fixed fate.',
+    a: 'Every reading starts from exact Vedic planetary math, dashas, and transits for your birth chart. We show you good windows and careful ones, never fixed fate.',
   },
   {
     q: 'What if I do not know my exact birth time?',
@@ -130,7 +130,7 @@ export const HOME_FAQS_HI: readonly FaqItem[] = [
 export const PRICING_FAQS: readonly FaqItem[] = [
   {
     q: "What's included in Plus and Family?",
-    a: 'Plus (₹299/month) includes 12 monthly questions, your full 90-day Disha timing map, and the full Monthly report with next-month preview. Family (₹599/month) includes 40 shared monthly questions across You + 3 family members, 90-day Disha maps for everyone, full Monthly reports, and the Couple report — plus optional extra family members at ₹99/month each (up to 6 total).',
+    a: 'Plus (₹299/month) includes 12 monthly questions, your full 90-day Disha timing map, and the full Monthly report with next-month preview. Family (₹599/month) includes 40 shared monthly questions across You + 3 family members, 90-day Disha maps for everyone, full Monthly reports, and the Couple report. You can also add extra family members at ₹99/month each (up to 6 total).',
   },
   {
     q: 'How does monthly renewal work?',
@@ -153,7 +153,7 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Mars (Mangal)',
     element: 'Fire',
     quality: 'Movable (Chara)',
-    seoTitle: 'Mesh Rashi (Aries) Traits & Timing — Divyantar',
+    seoTitle: 'Mesh Rashi (Aries) Traits & Timing | Divyantar',
     seoDescription:
       'Explore Mesh Rashi (Vedic Aries) traits, career and relationship rhythm, and get exact timing from your birth chart on Divyantar.',
     headline: 'Mesh Rashi (Aries): Initiative, Pace & Timing',
@@ -192,15 +192,15 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Venus (Shukra)',
     element: 'Earth',
     quality: 'Fixed (Sthira)',
-    seoTitle: 'Vrishabha Rashi (Taurus) Traits & Timing — Divyantar',
+    seoTitle: 'Vrishabha Rashi (Taurus) Traits & Timing | Divyantar',
     seoDescription:
       'Discover Vrishabha Rashi (Vedic Taurus) traits, financial and career rhythm, and check your exact birth chart timing on Divyantar.',
     headline: 'Vrishabha Rashi (Taurus): Stability, Craft & Timing',
     intro:
-      'Ruled by Venus (Shukra), Vrishabha Rashi represents grounded persistence, practical taste, and steady wealth creation. When Vrishabha is your Vedic Moon or Ascendant, you rarely rush into choices — preferring durable foundations over short-lived hype.',
+      'Ruled by Venus (Shukra), Vrishabha Rashi represents grounded persistence, practical taste, and steady wealth creation. When Vrishabha is your Vedic Moon or Ascendant, you rarely rush into choices, preferring durable foundations over short-lived hype.',
     traits: [
       'Patient builder who compounds skill, reputation, and resources reliably over time.',
-      'Values financial clarity, dependable relationships, and calm working environments.',
+      'Values financial stability, dependable relationships, and calm working environments.',
       'Strong sense of aesthetics and quality; excels in finance, design, operations, and advisory work.',
       'Can hold onto familiar routines too long; knowing when a fresh dasha opens helps you pivot confidently.',
     ],
@@ -231,17 +231,17 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Mercury (Budha)',
     element: 'Air',
     quality: 'Dual (Dwiswabhava)',
-    seoTitle: 'Mithun Rashi (Gemini) Traits & Timing — Divyantar',
+    seoTitle: 'Mithun Rashi (Gemini) Traits & Timing | Divyantar',
     seoDescription:
-      'Explore Mithun Rashi (Vedic Gemini) traits, strengths, and decision timing — then ask your exact birth chart question free.',
-    headline: 'Mithun Rashi (Gemini): Curiosity, Clarity & Timing',
+      'Explore Mithun Rashi (Vedic Gemini) traits, strengths, and decision timing, then ask your exact birth chart question free.',
+    headline: 'Mithun Rashi (Gemini): Curiosity, Speed & Timing',
     intro:
-      'Ruled by Mercury (Budha), Mithun Rashi is quick-thinking, articulate, and adaptable. Individuals with Mithun Moon or Lagna connect ideas across domains and spot opportunities early — especially when they narrow their focus to one priority at a time.',
+      'Ruled by Mercury (Budha), Mithun Rashi is quick-thinking, articulate, and adaptable. People with Mithun Moon or Lagna connect ideas across domains and spot opportunities early, especially when they narrow their focus to one priority at a time.',
     traits: [
       'Sharp communicator who thrives in strategy, product, media, commerce, and analytical roles.',
       'Naturally curious and multi-skilled; gains leverage by choosing one clear quarterly goal.',
       'Reads social and market shifts quickly, adapting smoothly to new cities or teams.',
-      'Decision fatigue fades when timing windows clarify what to launch now versus next quarter.',
+      'Decision fatigue fades when timing windows show what to launch now versus next quarter.',
     ],
     timingFocus: {
       career:
@@ -249,7 +249,7 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
       money:
         'Multiple income streams and skill-based growth shine when backed by structured cash-flow review during careful months.',
       relationships:
-        'Intellectual rapport and transparent expectations matter most; Jupiter transits often steady long-term commitments.',
+        'Intellectual rapport and plain expectations matter most; Jupiter transits often steady long-term commitments.',
     },
     whyChartMatters:
       'Your Mithun placement interacts with nine planets and twelve houses. Checking your personal Dasha and Ashtakavarga transit strength turns curiosity into well-timed decisions.',
@@ -270,9 +270,9 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Moon (Chandra)',
     element: 'Water',
     quality: 'Movable (Chara)',
-    seoTitle: 'Karka Rashi (Cancer) Traits & Timing — Divyantar',
+    seoTitle: 'Karka Rashi (Cancer) Traits & Timing | Divyantar',
     seoDescription:
-      'Understand Karka Rashi (Vedic Cancer) traits, emotional rhythm, and career timing — get a personalised Vedic chart answer free.',
+      'Understand Karka Rashi (Vedic Cancer) traits, emotional rhythm, and career timing. Ask your exact birth chart question free.',
     headline: 'Karka Rashi (Cancer): Intuition, Care & Timing',
     intro:
       'Ruled by the Moon (Chandra), Karka Rashi blends deep emotional intelligence with quiet protective strength. Those with Karka Moon or Lagna sense subtle shifts in people and workplaces early and build deeply loyal circles.',
@@ -280,7 +280,7 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
       'Empathetic, observant leader who remembers details others miss.',
       'Strongly motivated by family stability, meaningful work, and a calm home base.',
       'Thrives when intuition is paired with concrete facts and realistic timelines.',
-      'Responds sensitively to lunar and Saturn cycles; pacing energy during demanding stretches keeps clarity high.',
+      'Responds sensitively to lunar and Saturn cycles; pacing energy during demanding stretches keeps focus steady.',
     ],
     timingFocus: {
       career:
@@ -288,7 +288,7 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
       money:
         'Property, home upgrades, and long-term family savings tend to prosper when planned around supportive 4th-house transits.',
       relationships:
-        'Deep emotional alignment is essential; checking compatibility and shared timing windows helps couples navigate big steps calmly.',
+        'Deep emotional alignment is essential; checking compatibility and shared timing windows helps couples plan big steps calmly.',
     },
     whyChartMatters:
       'Because Karka is ruled by the fast-moving Moon, your exact Nakshatra and current Mahadasha shape your year far more than any weekly sun-sign column.',
@@ -296,7 +296,7 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     quickChips: [
       {label: 'Buying a home', question: 'Is the next 12 months supportive for buying a home?'},
       {label: 'Career growth', question: 'When will work pressure ease and career growth pick up?'},
-      {label: 'Relationship clarity', question: 'What does my chart say about marriage timing?'},
+      {label: 'Marriage timing', question: 'What does my chart say about marriage timing?'},
     ],
   },
   {
@@ -309,7 +309,7 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Sun (Surya)',
     element: 'Fire',
     quality: 'Fixed (Sthira)',
-    seoTitle: 'Simha Rashi (Leo) Traits & Timing — Divyantar',
+    seoTitle: 'Simha Rashi (Leo) Traits & Timing | Divyantar',
     seoDescription:
       'Learn Simha Rashi (Vedic Leo) traits, leadership rhythm, and career or business timing. Ask your exact birth chart question free.',
     headline: 'Simha Rashi (Leo): Presence, Purpose & Timing',
@@ -348,7 +348,7 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Mercury (Budha)',
     element: 'Earth',
     quality: 'Dual (Dwiswabhava)',
-    seoTitle: 'Kanya Rashi (Virgo) Traits & Timing — Divyantar',
+    seoTitle: 'Kanya Rashi (Virgo) Traits & Timing | Divyantar',
     seoDescription:
       'Explore Kanya Rashi (Vedic Virgo) traits, analytical strengths, and career, money, or marriage windows. Try your first question free.',
     headline: 'Kanya Rashi (Virgo): Precision, Craft & Timing',
@@ -387,7 +387,7 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Venus (Shukra)',
     element: 'Air',
     quality: 'Movable (Chara)',
-    seoTitle: 'Tula Rashi (Libra) Traits & Timing — Divyantar',
+    seoTitle: 'Tula Rashi (Libra) Traits & Timing | Divyantar',
     seoDescription:
       'Discover Tula Rashi (Vedic Libra) traits, partnership and career rhythm, and get personalised timing windows from your birth chart.',
     headline: 'Tula Rashi (Libra): Balance, Diplomacy & Timing',
@@ -426,12 +426,12 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Mars (Mangal)',
     element: 'Water',
     quality: 'Fixed (Sthira)',
-    seoTitle: 'Vrishchika Rashi (Scorpio) Traits & Timing — Divyantar',
+    seoTitle: 'Vrishchika Rashi (Scorpio) Traits & Timing | Divyantar',
     seoDescription:
-      'Explore Vrishchika Rashi (Vedic Scorpio) traits, focus, and transformation timing — ask your exact birth chart question free.',
+      'Explore Vrishchika Rashi (Vedic Scorpio) traits, focus, and change timing. Ask your exact birth chart question free.',
     headline: 'Vrishchika Rashi (Scorpio): Depth, Resolve & Timing',
     intro:
-      'Ruled by Mars (Mangal), Vrishchika Rashi combines quiet intensity with deep strategic endurance. Individuals with Vrishchika Moon or Lagna rarely settle for surface answers — once committed, they see complex transformations through.',
+      'Ruled by Mars (Mangal), Vrishchika Rashi combines quiet intensity with deep endurance. People with Vrishchika Moon or Lagna rarely settle for surface answers. Once committed, they see hard changes through.',
     traits: [
       'Deep researcher and strategist who excels at high-stakes problem solving.',
       'Fiercely loyal once trust is earned; values privacy and authenticity.',
@@ -465,12 +465,12 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Jupiter (Guru)',
     element: 'Fire',
     quality: 'Dual (Dwiswabhava)',
-    seoTitle: 'Dhanu Rashi (Sagittarius) Traits & Timing — Divyantar',
+    seoTitle: 'Dhanu Rashi (Sagittarius) Traits & Timing | Divyantar',
     seoDescription:
       'Learn Dhanu Rashi (Vedic Sagittarius) traits, growth cycles, and travel or career timing. Check your exact birth chart free.',
     headline: 'Dhanu Rashi (Sagittarius): Vision, Learning & Timing',
     intro:
-      'Ruled by Jupiter (Guru), Dhanu Rashi looks toward the horizon — valuing wisdom, independence, and purposeful growth. With Dhanu Moon or Ascendant, you stay energized when learning, mentoring, or expanding into new geographies.',
+      'Ruled by Jupiter (Guru), Dhanu Rashi looks toward the horizon, valuing wisdom, independence, and purposeful growth. With Dhanu Moon or Ascendant, you stay energized when learning, mentoring, or expanding into new places.',
     traits: [
       'Optimistic, big-picture thinker guided by principles and long-term meaning.',
       'Natural mentor, strategist, educator, or global builder.',
@@ -479,7 +479,7 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     ],
     timingFocus: {
       career:
-        'Sun, Mars, and Jupiter periods often unlock higher roles, international projects, or independent advisory work.',
+        'Sun, Mars, and Jupiter periods often open higher roles, international projects, or independent advisory work.',
       money:
         'Steady wealth grows when optimism is paired with clear savings rules and timed business investments.',
       relationships:
@@ -504,7 +504,7 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Saturn (Shani)',
     element: 'Earth',
     quality: 'Movable (Chara)',
-    seoTitle: 'Makara Rashi (Capricorn) Traits & Timing — Divyantar',
+    seoTitle: 'Makara Rashi (Capricorn) Traits & Timing | Divyantar',
     seoDescription:
       'Explore Makara Rashi (Vedic Capricorn) traits, Saturn cycles, and career or money timing. Ask your exact birth chart question free.',
     headline: 'Makara Rashi (Capricorn): Discipline, Scale & Timing',
@@ -543,7 +543,7 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Saturn (Shani)',
     element: 'Air',
     quality: 'Fixed (Sthira)',
-    seoTitle: 'Kumbha Rashi (Aquarius) Traits & Timing — Divyantar',
+    seoTitle: 'Kumbha Rashi (Aquarius) Traits & Timing | Divyantar',
     seoDescription:
       'Discover Kumbha Rashi (Vedic Aquarius) traits, innovation and career timing, and get an exact birth chart reading free.',
     headline: 'Kumbha Rashi (Aquarius): Originality, Systems & Timing',
@@ -582,16 +582,16 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     rulingPlanet: 'Jupiter (Guru)',
     element: 'Water',
     quality: 'Dual (Dwiswabhava)',
-    seoTitle: 'Meena Rashi (Pisces) Traits & Timing — Divyantar',
+    seoTitle: 'Meena Rashi (Pisces) Traits & Timing | Divyantar',
     seoDescription:
-      'Explore Meena Rashi (Vedic Pisces) traits, creativity, and timing windows — ask your personalised birth chart question free.',
-    headline: 'Meena Rashi (Pisces): Insight, Empathy & Timing',
+      'Explore Meena Rashi (Vedic Pisces) traits, creativity, and timing windows. Ask your personalised birth chart question free.',
+    headline: 'Meena Rashi (Pisces): Perception, Empathy & Timing',
     intro:
-      'Ruled by Jupiter (Guru), Meena Rashi is reflective, imaginative, and deeply perceptive. Individuals with Meena Moon or Lagna sense subtle undercurrents early and excel in advisory, creative, healing, and strategic roles.',
+      'Ruled by Jupiter (Guru), Meena Rashi is reflective, imaginative, and deeply perceptive. People with Meena Moon or Lagna sense subtle undercurrents early and excel in advisory, creative, healing, and strategic roles.',
     traits: [
       'Thoughtful, empathetic observer who sees human motivations clearly.',
       'Creative and adaptable; excels in design, counselling, teaching, research, and global work.',
-      'Finds deep clarity when reflective instincts are anchored to clear schedules and boundaries.',
+      'Thinks most clearly when reflective instincts are paired with firm schedules and boundaries.',
       'Flourishes during supportive Jupiter, Moon, and Mars cycles.',
     ],
     timingFocus: {
@@ -604,9 +604,9 @@ export const RASHI_PAGES: readonly RashiPageContent[] = [
     },
     whyChartMatters:
       'With Meena being the twelfth sign of the zodiac, your exact Nakshatra (Purva Bhadrapada, Uttara Bhadrapada, or Revati) and active Dasha dramatically alter timing. Check your exact chart before deciding.',
-    sampleQuestion: 'When do the next 12 months open up for career clarity and peace of mind?',
+    sampleQuestion: 'When do the next 12 months open up for career direction and peace of mind?',
     quickChips: [
-      {label: 'Career direction', question: 'Which months are best for career growth and clarity?'},
+      {label: 'Career direction', question: 'Which months are best for career growth and direction?'},
       {label: 'Foreign travel', question: 'Is moving or travelling abroad supported for me?'},
       {label: 'Marriage timing', question: 'When is my most supportive window for marriage?'},
     ],
@@ -624,31 +624,31 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
     path: '/career-astrology',
     alternatePath: '/hi/career-astrology',
     eyebrow: 'CAREER TIMING',
-    seoTitle: 'Career Astrology & Job Switch Timing — Divyantar',
+    seoTitle: 'Career Astrology & Job Switch Timing | Divyantar',
     seoDescription:
-      'Find your best months for a job switch, promotion, or career pivot using exact Vedic Dasha and 10th-house birth chart math. First answer free.',
+      'Find your best months for a job switch, promotion, or career move using exact Vedic Dasha and 10th-house birth chart math. First answer free.',
     h1: 'Career Astrology: Know When to Switch, Negotiate, or Build',
     subheadline:
-      'Exact Vedic birth chart timing for job changes, promotions, and role pivots — calm analysis, clear months, and practical next steps.',
+      'Exact Vedic birth chart timing for job changes, promotions, and role switches. Clear months and practical next steps.',
     sections: [
       {
         heading: 'How Vedic astrology actually reads career timing',
         paragraphs: [
-          'Career decisions rarely fail because of effort alone — more often, people push hard during a consolidation phase or hesitate when an expansion window opens. In classical Vedic astrology (Jyotish), career momentum is never judged from a generic sun-sign horoscope. Instead, it combines your 10th house (karma and profession), 6th house (daily work and competition), 2nd and 11th houses (income and gains), the D-10 Dashamsha divisional chart, and your active Vimshottari Mahadasha and Antardasha.',
-          'When a supportive planetary period activates your 10th lord or 11th house while Jupiter and Saturn form constructive transits, interviews convert faster, negotiations land more smoothly, and role transitions stick. Conversely, when slower or testing transits dominate, preparing quietly — sharpening skills, updating your portfolio, and shortlisting target teams — delivers far better outcomes than an impulsive resignation.',
+          'Career moves rarely fail from lack of effort. More often, people push hard during a slow phase or hesitate when a good window opens. In classical Vedic astrology (Jyotish), career momentum is never judged from a generic sun-sign horoscope. Instead, it combines your 10th house (profession), 6th house (daily work and interviews), 2nd and 11th houses (income), the D-10 Dashamsha chart, and your active Vimshottari Mahadasha and Antardasha.',
+          'When a strong planetary period activates your 10th lord or 11th house while Jupiter and Saturn support it, interviews convert faster, negotiations go better, and new roles stick. During slower transits, quiet prep (sharpening skills, updating your portfolio, shortlisting target teams) beats an impulsive resignation.',
         ],
       },
       {
         heading: 'Timing a job switch, promotion, or career pivot',
         paragraphs: [
-          'Divyantar turns your exact birth date, time, and place into a clear 3-phase timing roadmap. First, we identify your current baseline: whether the next few months favour active interviewing, internal negotiation, or quiet skill consolidation. Second, we pinpoint specific upcoming months where career visibility and conversion odds peak, alongside careful stretches where contract details and role expectations deserve extra scrutiny.',
-          'Rather than offering vague predictions or fear-based warnings about planetary doshas, every answer pairs chart reasoning with concrete actions — when to start outreach, when to schedule compensation discussions, and what signals to verify before signing an offer letter.',
+          'Divyantar turns your exact birth date, time, and place into a clear 3-phase timing roadmap. First, we check your current baseline: whether the next few months favour active interviewing, internal negotiation, or quiet skill building. Second, we name the specific months where job odds peak, plus careful stretches where contract details deserve extra attention.',
+          'Instead of vague predictions or scare stories about planetary doshas, every answer pairs chart reasoning with concrete actions: when to start outreach, when to talk pay, and what to check before signing an offer letter.',
         ],
       },
       {
-        heading: 'Built for real-world decisions, not superstition',
+        heading: 'Real-world timing, zero superstition',
         paragraphs: [
-          'Whether you are deciding between two job offers, weighing an MBA or upskilling break, or wondering if 2027 is the right year to move into leadership, your birth chart works best as a decision calendar. You remain in complete control of your career; Vedic timing simply helps you align your effort with the months that carry natural tailwinds.',
+          'Whether you are deciding between two job offers, weighing an MBA or upskilling break, or wondering if 2027 is the right year to step into leadership, your birth chart works best as a decision calendar. You stay in control of your career; Vedic timing simply shows which months have natural tailwinds.',
         ],
       },
     ],
@@ -663,7 +663,7 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
       },
       {
         q: 'Does Divyantar recommend expensive remedies for career blocks?',
-        a: 'Never. Divyantar is strictly non-fear-based with zero gemstone or ritual upsells. You get transparent chart reasoning, clear timing windows, and practical career steps you can act on immediately.',
+        a: 'Never. No scare stories. No gemstones to buy. You get plain chart reasoning, specific timing windows, and practical career steps you can act on right away.',
       },
     ],
     sampleQuestion: 'Should I switch jobs this year, and which months are strongest?',
@@ -673,7 +673,7 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
       {label: 'Career pivot', question: 'Is the next 12 months good for changing my career track?'},
     ],
     ctaHeading: 'Ask your career timing question',
-    ctaSubtext: 'Enter your question below — your first birth-chart answer is free.',
+    ctaSubtext: 'Type your question below. Your first birth-chart answer is free.',
     ctaButtonLabel: 'Get my free answer →',
   },
   {
@@ -682,31 +682,31 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
     path: '/marriage-timing',
     alternatePath: '/hi/marriage-timing',
     eyebrow: 'MARRIAGE TIMING',
-    seoTitle: 'Marriage Timing & Compatibility Astrology — Divyantar',
+    seoTitle: 'Marriage Timing & Compatibility Astrology | Divyantar',
     seoDescription:
-      'Discover supportive marriage windows and grounded Kundali compatibility from your exact Vedic birth chart. Ask your first question free.',
+      'See strong marriage windows and grounded Kundali compatibility from your exact Vedic birth chart. Ask your first question free.',
     h1: 'Marriage Timing: Clear Windows & Grounded Compatibility',
     subheadline:
-      'Understand when commitment windows open in your Vedic chart — without fear-based dosha panic or vague timelines.',
+      'See when commitment windows open in your Vedic chart, without fear-based dosha panic or vague timelines.',
     sections: [
       {
         heading: 'How your Vedic chart maps marriage timing',
         paragraphs: [
-          'Questions about marriage timing are among the most personal decisions families and individuals navigate. In Vedic astrology, marriage readiness and commitment windows are evaluated through the 7th house (partnership), its ruling planet, Venus (and Jupiter for clarity of commitment), the D-9 Navamsha chart, and the unfolding Vimshottari Mahadasha and Antardasha.',
-          'Strong marriage windows typically open when your running Dasha connects to the 7th house, 2nd house (family expansion), or 11th house (fulfilment of wishes), reinforced by Jupiter or Saturn aspecting key natal points. Rather than giving a single rigid date, a careful reading maps the months when meeting aligned partners, holding serious family conversations, or formalising engagement flows with the least friction.',
+          'Marriage timing is one of the most personal decisions people and families face. In Vedic astrology, commitment windows are read through the 7th house (partnership), its ruling planet, Venus and Jupiter, the D-9 Navamsha chart, and your running Vimshottari Mahadasha and Antardasha.',
+          'Strong marriage windows usually open when your running Dasha connects to the 7th house, 2nd house (family), or 11th house, supported by Jupiter or Saturn transits. Rather than giving a single rigid date, a good reading names the months when meeting aligned partners, holding serious family talks, or planning an engagement moves with the least friction.',
         ],
       },
       {
         heading: 'Calm compatibility without fear-based labels',
         paragraphs: [
-          'Many people feel anxious after seeing raw Guna Milan scores or alarming labels like Manglik dosha presented without context. Traditional Jyotish was never meant to induce fear. Real compatibility looks at emotional temperament, communication patterns, life-stage alignment, and how both partners’ Dasha timelines overlap over the coming years.',
-          'On Divyantar, compatibility and marriage timing are explained in plain, respectful language — highlighting natural strengths, practical areas where honest conversation helps before marriage, and shared windows that support big milestones together.',
+          'Many people feel anxious after seeing raw Guna Milan scores or alarming labels like Manglik dosha without context. Traditional Jyotish was never meant to scare you. Real compatibility looks at temperament, communication style, life-stage fit, and how both partners’ Dasha timelines overlap over the coming years.',
+          'On Divyantar, compatibility and marriage timing are explained in plain, respectful language. We show where you match naturally, what is worth talking through openly before marriage, and which months favour big milestones together.',
         ],
       },
       {
         heading: 'Practical guidance for your exact stage',
         paragraphs: [
-          'Whether you are actively meeting prospects, deciding whether to commit to someone you already know, or planning wedding timing with your partner, your chart gives you a calm timeline. You see which upcoming quarters favour active introductions, which periods invite patience and clearer boundaries, and what practical questions to align on next.',
+          'Whether you are actively meeting prospects, deciding whether to commit to someone you already know, or planning wedding timing with your partner, your chart gives you a calm timeline. You see which upcoming quarters favour active introductions, which periods call for patience, and what practical questions to align on next.',
         ],
       },
     ],
@@ -717,11 +717,11 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
       },
       {
         q: 'Can I check compatibility if I already have a partner in mind?',
-        a: 'Yes. You can save your partner’s birth profile inside Divyantar to ask couple questions or unlock a full Couple Report with plain-language 8-koota analysis and shared timing windows.',
+        a: 'Yes. Save your partner’s birth profile inside Divyantar to ask couple questions or read a full Couple Report with plain-language 8-koota analysis and shared timing windows.',
       },
       {
         q: 'Will Divyantar scare me about Manglik or other doshas?',
-        a: 'No. We explain chart factors objectively and calmly, focusing on temperament, communication, and timing rather than fear-based claims or costly ritual upsells.',
+        a: 'No. We explain chart factors plainly and calmly, focusing on temperament, communication, and timing rather than scare stories or gemstone upsells.',
       },
     ],
     sampleQuestion: 'When is my strongest window for marriage in the next two years?',
@@ -731,7 +731,7 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
       {label: 'Ready to commit', question: 'Is 2027 a supportive year for engagement or marriage?'},
     ],
     ctaHeading: 'Ask your marriage timing question',
-    ctaSubtext: 'Private, calm birth-chart guidance — your first answer is free.',
+    ctaSubtext: 'Private, calm birth-chart guidance. Your first answer is free.',
     ctaButtonLabel: 'Get my free answer →',
   },
   {
@@ -740,7 +740,7 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
     path: '/business-timing',
     alternatePath: '/hi/business-timing',
     eyebrow: 'BUSINESS & MONEY TIMING',
-    seoTitle: 'Business & Startup Timing Astrology — Divyantar',
+    seoTitle: 'Business & Startup Timing Astrology | Divyantar',
     seoDescription:
       'Know when to launch a business, scale, or hold cash using Vedic 7th, 10th, and 11th house Dasha math. Practical steps, first answer free.',
     h1: 'Business Timing: When to Launch, Scale, or Protect Cash',
@@ -750,28 +750,28 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
       {
         heading: 'Job vs business in your Vedic birth chart',
         paragraphs: [
-          'Deciding whether to start a business — and exactly when to leave a steady salary or deploy savings — carries real financial weight. In Vedic astrology, entrepreneurial appetite and business cash flow are studied through the 3rd house (courage and self-effort), 7th house (trade, clients, and partnerships), 10th house (execution and authority), 11th house (revenue and networks), and the strength of Mercury, Saturn, and Jupiter.',
-          'Just as important as natal potential is timing. Even a strong entrepreneurial chart goes through alternating seasons: preparation phases ideal for validating demand as a side project, expansion windows where client acquisition and partnerships accelerate, and cautious periods where protecting working capital and tightening unit economics beats rapid hiring.',
+          'Deciding whether to start a business, and when to leave a steady salary or deploy savings, carries real financial weight. In Vedic astrology, entrepreneurial appetite and business cash flow are studied through the 3rd house (initiative), 7th house (trade, clients, and partnerships), 10th house (execution), 11th house (revenue and networks), and the strength of Mercury, Saturn, and Jupiter.',
+          'Just as important as natal potential is timing. Even a strong entrepreneurial chart goes through alternating seasons: preparation phases ideal for testing demand on the side, expansion windows where client acquisition accelerates, and cautious stretches where protecting cash beats fast hiring.',
         ],
       },
       {
         heading: 'Sequencing your launch and expansion windows',
         paragraphs: [
-          'Divyantar calculates your Lahiri sidereal chart and Vimshottari Dasha down to the month so you can plan business milestones like a founder. Each reading breaks the year into clear phases — highlighting the best months to register, launch, pitch investors, or onboard co-founders, alongside careful periods where contracts, debt, or speculative bets require extra guardrails.',
-          'Our guidance never replaces financial modelling or legal due diligence. Instead, it acts as a personal timing lens that helps you decide whether to go all-in immediately, build a lean pilot first, or wait a quarter for stronger planetary tailwinds.',
+          'Divyantar calculates your Lahiri sidereal chart and Vimshottari Dasha down to the month so you can plan business milestones like a founder. Each reading breaks the year into clear phases: the best months to register, launch, pitch investors, or bring on co-founders, plus careful stretches where contracts, debt, or big bets need extra guardrails.',
+          'Our guidance never replaces financial modelling or legal due diligence. It acts as a personal timing calendar so you can decide whether to go all-in now, run a lean pilot first, or wait a quarter for stronger tailwinds.',
         ],
       },
       {
-        heading: 'Clarity on partnerships and risk appetite',
+        heading: 'Partnerships and risk appetite',
         paragraphs: [
-          'Many founders also ask whether to build solo or with a partner, or when revenue momentum will stabilize after an early slog. By examining your 7th-house lord, 2nd-house savings stability, and active Antardasha, you receive grounded, jargon-free guidance tailored to your real business situation.',
+          'Many founders also ask whether to build solo or with a partner, or when revenue will steady after an early slog. By checking your 7th-house lord, 2nd-house savings stability, and active Antardasha, you get plain, jargon-free guidance built around your real business situation.',
         ],
       },
     ],
     faqs: [
       {
         q: 'Can my birth chart show whether business or a job suits me better?',
-        a: 'Yes. Comparing the strength of your 6th house (service/employment) against your 3rd, 7th, and 10th houses — plus your active Dasha — clarifies whether independent business, side-building, or salaried leadership fits this chapter best.',
+        a: 'Yes. Comparing the strength of your 6th house (employment) against your 3rd, 7th, and 10th houses, plus your active Dasha, shows whether independent business, side-building, or salaried leadership fits this chapter best.',
       },
       {
         q: 'What makes a good timing window to launch a startup or shop?',
@@ -779,7 +779,7 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
       },
       {
         q: 'Is this financial or investment advice?',
-        a: 'No. Divyantar provides Vedic timing insights for personal reflection and planning. Always pair timing guidance with sound financial budgets and qualified advisors.',
+        a: 'No. Divyantar offers Vedic timing guidance for personal reflection and planning. Always pair timing guidance with sound budgets and qualified advisors.',
       },
     ],
     sampleQuestion: 'When should I start my business, or should I validate it alongside my job first?',
@@ -789,7 +789,7 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
       {label: 'Scale & cash flow', question: 'Which upcoming months are strongest for business revenue growth?'},
     ],
     ctaHeading: 'Ask your business timing question',
-    ctaSubtext: 'Get exact timing phases and practical steps — first answer free.',
+    ctaSubtext: 'Get exact timing phases and practical steps. Your first answer is free.',
     ctaButtonLabel: 'Get my free answer →',
   },
   {
@@ -798,7 +798,7 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
     path: '/foreign-travel-yoga',
     alternatePath: '/hi/foreign-travel-yoga',
     eyebrow: 'FOREIGN TRAVEL & RELOCATION',
-    seoTitle: 'Foreign Travel & Settlement Yoga Timing — Divyantar',
+    seoTitle: 'Foreign Travel & Settlement Yoga Timing | Divyantar',
     seoDescription:
       'Check foreign travel, study abroad, and relocation timing in your Vedic birth chart (9th & 12th house Dasha math). First answer free.',
     h1: 'Foreign Travel Yoga: Study, Work & Relocation Timing',
@@ -808,21 +808,21 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
       {
         heading: 'What creates Foreign Travel Yoga in Vedic astrology',
         paragraphs: [
-          'In Vedic astrology, overseas travel, foreign education, and long-term settlement abroad are read through specific house combinations — never guesswork. The 9th house governs long-distance journeys and higher studies, the 12th house represents distant lands and settling away from one’s birthplace, the 4th house reflects home and relocation, and movable signs (Mesh, Karka, Tula, Makara) alongside Rahu, Saturn, and Jupiter add momentum for crossing borders.',
+          'In Vedic astrology, overseas travel, foreign education, and long-term settlement abroad are read through specific house combinations, never guesswork. The 9th house governs long-distance travel and higher studies, the 12th house represents distant lands and settling away from one’s birthplace, the 4th house reflects home and relocation, and movable signs (Mesh, Karka, Tula, Makara) alongside Rahu, Saturn, and Jupiter add momentum for crossing borders.',
           'When links form between your 1st, 4th, 9th, 10th, and 12th houses, your chart carries natural potential for international mobility. Whether that expresses as short business trips, a master’s degree abroad, an overseas job transfer, or permanent residency depends on which houses and planets are strongest.',
         ],
       },
       {
         heading: 'Pinpointing visa, admission, and relocation windows',
         paragraphs: [
-          'Having foreign yoga in a natal chart is only half the picture — timing determines when applications, interviews, and paperwork actually move smoothly. Divyantar examines your active Vimshottari Mahadasha, Antardasha, and key planetary transits to highlight the months when 9th and 12th house activations peak.',
+          'Having foreign yoga in a natal chart is only half the picture. Timing determines when applications, interviews, and paperwork actually move smoothly. Divyantar checks your active Vimshottari Mahadasha, Antardasha, and key planetary transits to highlight the months when 9th and 12th house activations peak.',
           'You see clear phases: when to prepare exams, shortlist universities, or apply to global roles; when offer letters and relocation approvals tend to accelerate; and which stretches call for extra patience with documentation and timelines.',
         ],
       },
       {
-        heading: 'Practical clarity before a big move',
+        heading: 'Know where you stand before a big move',
         paragraphs: [
-          'Relocating to another country affects career trajectory, family plans, and savings all at once. A calm Vedic timing reading helps you weigh whether moving abroad now advances your broader 3-year arc, or whether building experience at home first puts you in a stronger position for a later window.',
+          'Relocating to another country affects your career, family plans, and savings all at once. A calm Vedic timing reading helps you weigh whether moving abroad now fits your next 3 years, or whether building experience at home first puts you in a stronger position for a later window.',
         ],
       },
     ],
@@ -837,7 +837,7 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
       },
       {
         q: 'How far ahead can I check relocation timing?',
-        a: 'Your first free question maps the key phases over the coming 12 to 24 months, and you can explore deeper yearly timing whenever you need more detail.',
+        a: 'Your first free question maps the key phases over the coming 12 to 24 months, and you can read a full yearly report whenever you want more detail.',
       },
     ],
     sampleQuestion: 'Do I have foreign travel or settlement yoga, and when is my best window?',
@@ -847,7 +847,7 @@ export const TOPIC_PAGES_EN: readonly TopicPageContent[] = [
       {label: 'PR / Settlement', question: 'Does my chart support long-term foreign settlement?'},
     ],
     ctaHeading: 'Check your foreign travel timing',
-    ctaSubtext: 'Ask about study, work, or relocation — your first answer is free.',
+    ctaSubtext: 'Ask about study, work, or relocation. Your first answer is free.',
     ctaButtonLabel: 'Get my free answer →',
   },
 ];
@@ -859,46 +859,46 @@ export const TOPIC_PAGES_HI: readonly TopicPageContent[] = [
     path: '/hi/career-astrology',
     alternatePath: '/career-astrology',
     eyebrow: 'करियर टाइमिंग',
-    seoTitle: 'करियर ज्योतिष और जॉब बदलाव समय — दिव्यांतर',
+    seoTitle: 'करियर ज्योतिष और जॉब बदलाव समय | दिव्यांतर',
     seoDescription:
       'अपनी सटीक वैदिक जन्म कुंडली और दशा गणना से जानें जॉब स्विच, प्रमोशन और करियर बदलाव के सबसे अनुकूल महीने। पहला उत्तर मुफ़्त।',
     h1: 'करियर ज्योतिष: जॉब बदलने, प्रमोशन और तैयारी का सही समय जानें',
     subheadline:
-      'आपकी सटीक जन्म कुंडली, दशम भाव और विंशोत्तरी दशा पर आधारित स्पष्ट महीने और व्यावहारिक कदम — बिना किसी डर के।',
+      'आपकी सटीक जन्म कुंडली, दशम भाव और विंशोत्तरी दशा से सीधे महीने और काम के कदम जानें, बिना किसी डर के।',
     sections: [
       {
         heading: 'वैदिक ज्योतिष में करियर का सही समय कैसे देखा जाता है',
         paragraphs: [
-          'करियर के फैसले केवल मेहनत से नहीं, बल्कि सही समय पर उठाए गए कदम से सफल होते हैं। कई बार हम स्थिरता के दौर में जल्दबाज़ी कर बैठते हैं, या जब अनुकूल समय खुलता है तब संकोच में अवसर छोड़ देते हैं। पारंपरिक वैदिक ज्योतिष में करियर की गति सामान्य राशिफल से नहीं, बल्कि आपकी जन्म कुंडली के दशम भाव (कर्म और पद), षष्ठ भाव (प्रतियोगिता और दैनिक कार्य), द्वितीय व एकादश भाव (आय और लाभ), दशमांश (D-10) वर्ग कुंडली तथा सक्रिय विंशोत्तरी महादशा और अंतर्दशा से देखी जाती है।',
-          'जब अनुकूल दशा और गुरु-शनि का गोचर दशम या एकादश भाव को सक्रिय करते हैं, तो इंटरव्यू में सफलता, वेतन वृद्धि और नए रोल में स्थायित्व स्वाभाविक रूप से बढ़ जाता है। वहीं सतर्क महीनों में बिना सोचे इस्तीफ़ा देने के बजाय कौशल निखारना और सही कंपनियों की तैयारी करना अधिक लाभकारी रहता है।',
+          'करियर के फैसले सिर्फ मेहनत से नहीं, सही समय पर उठाए कदम से बनते हैं। कई बार हम धीमे दौर में जल्दबाज़ी कर बैठते हैं, या अच्छा समय खुलने पर झिझक जाते हैं। पारंपरिक वैदिक ज्योतिष में करियर सामान्य राशिफल से नहीं, बल्कि आपकी जन्म कुंडली के दशम भाव (काम और पद), षष्ठ भाव (प्रतियोगिता और रोज़ का काम), द्वितीय व एकादश भाव (आय), दशमांश (D-10) कुंडली और चल रही विंशोत्तरी महादशा व अंतर्दशा से देखा जाता है।',
+          'जब अनुकूल दशा और गुरु-शनि का गोचर दशम या एकादश भाव को बल देते हैं, तो इंटरव्यू जल्दी आगे बढ़ते हैं, वेतन बातचीत बेहतर रहती है और नई नौकरी टिकती है। सतर्क महीनों में जल्दबाज़ी में इस्तीफ़ा देने के बजाय कौशल बढ़ाना और अच्छी कंपनियाँ छांटना ज्यादा काम आता है।',
         ],
       },
       {
-        heading: 'जॉब स्विच, प्रमोशन और नए रोल की स्पष्ट समय-रेखा',
+        heading: 'जॉब स्विच, प्रमोशन और नए रोल की साफ समय-रेखा',
         paragraphs: [
-          'दिव्यांतर आपकी सटीक जन्म तिथि, समय और स्थान से अगले महीनों को तीन स्पष्ट चरणों में दिखाता है। सबसे पहले हम वर्तमान दौर को समझते हैं — क्या अभी सक्रिय रूप से आवेदन करने का समय है या भीतर से तैयारी करने का। इसके बाद वे विशेष महीने बताए जाते हैं जहाँ अवसर, बातचीत और निर्णय में स्पष्ट बढ़त मिलती है।',
-          'हम किसी भी प्रकार के भय या महँगे उपायों की बात नहीं करते। हर उत्तर में सरल कुंडली तर्क के साथ व्यावहारिक कदम दिए जाते हैं — जैसे रिज़्यूमे अपडेट कब करें, सैलरी बातचीत कब रखें और ऑफर स्वीकार करने से पहले किन बातों पर ध्यान दें।',
+          'दिव्यांतर आपकी सटीक जन्म तिथि, समय और स्थान से अगले महीनों को तीन चरणों में बाँटता है। पहले हम आज का हाल देखते हैं: क्या अभी आवेदन करना ठीक है या शांत तैयारी। इसके बाद वे महीने बताते हैं जहाँ अवसर और बातचीत में बढ़त मिलती है।',
+          'हम डराने वाली बातें या महँगे उपाय नहीं बेचते। हर उत्तर में सीधे कुंडली कारण के साथ व्यावहारिक कदम होते हैं: रिज़्यूमे कब अपडेट करें, सैलरी पर बात कब करें और ऑफर मानने से पहले क्या जांचें।',
         ],
       },
       {
-        heading: 'वास्तविक जीवन के निर्णयों के लिए स्पष्ट मार्गदर्शन',
+        heading: 'असली फैसलों के लिए सीधा मार्गदर्शन',
         paragraphs: [
-          'चाहे आप दो जॉब ऑफर के बीच चुन रहे हों, नई भूमिका में जाने की सोच रहे हों या करियर की दिशा बदलना चाहते हों, आपकी जन्म कुंडली एक शांत निर्णय कैलेंडर की तरह काम करती है। निर्णय हमेशा आपका रहता है; सही समय की समझ आपके प्रयास को सही दिशा देती है।',
+          'चाहे आप दो जॉब ऑफर में से चुन रहे हों, नई भूमिका में जाने की सोच रहे हों या करियर की दिशा बदलना चाहते हों, आपकी जन्म कुंडली एक शांत कैलेंडर की तरह काम करती है। फैसला आपका ही रहता है; सही समय की समझ मेहनत को सही जगह लगाती है।',
         ],
       },
     ],
     faqs: [
       {
         q: 'क्या जन्म कुंडली से जॉब बदलने के सबसे अच्छे महीने पता चल सकते हैं?',
-        a: 'हाँ। आपकी सक्रिय महादशा-अंतर्दशा और दशम व एकादश भाव पर गुरु-शनि के गोचर को मिलाकर वे महीने स्पष्ट दिखते हैं जब इंटरव्यू और नई भूमिका में सफलता की संभावना अधिक होती है।',
+        a: 'हाँ। आपकी सक्रिय महादशा-अंतर्दशा और दशम व एकादश भाव पर गुरु-शनि के गोचर को मिलाकर वे महीने साफ दिखते हैं जब इंटरव्यू और नई भूमिका में सफलता की संभावना ज्यादा होती है।',
       },
       {
         q: 'यदि मुझे अपना सटीक जन्म समय न पता हो तो क्या करें?',
-        a: 'आप अनुमानित समय चुन सकते हैं या समय अज्ञात बता सकते हैं। दिव्यांतर चंद्र कुंडली और बड़े दशा चक्रों के आधार पर उत्तर देता है और स्पष्ट रूप से विश्वसनीयता स्तर बताता है।',
+        a: 'आप अनुमानित समय चुन सकते हैं या समय अज्ञात बता सकते हैं। दिव्यांतर चंद्र कुंडली और बड़े दशा चक्रों के आधार पर उत्तर देता है और साफ बताता है कि अनुमान कितना सटीक है।',
       },
       {
         q: 'क्या दिव्यांतर करियर के लिए महँगे रत्न या पूजा का सुझाव देता है?',
-        a: 'बिलकुल नहीं। दिव्यांतर पूरी तरह शांत, तार्किक और व्यावहारिक मार्गदर्शन देता है — कोई डर नहीं और कोई उपाय बेचने का दबाव नहीं।',
+        a: 'बिलकुल नहीं। न डराने वाली बातें, न रत्न बेचने का दबाव। आपको सीधे कुंडली के कारण और व्यावहारिक कदम मिलते हैं।',
       },
     ],
     sampleQuestion: 'क्या मुझे इस साल जॉब बदलनी चाहिए और कौन से महीने सबसे अच्छे हैं?',
@@ -908,7 +908,7 @@ export const TOPIC_PAGES_HI: readonly TopicPageContent[] = [
       {label: 'करियर दिशा', question: 'क्या अगले 12 महीने करियर ट्रैक बदलने के लिए अनुकूल हैं?'},
     ],
     ctaHeading: 'अपना करियर समय प्रश्न पूछें',
-    ctaSubtext: 'नीचे अपना सवाल लिखें — आपकी जन्म कुंडली से पहला उत्तर बिल्कुल मुफ़्त है।',
+    ctaSubtext: 'नीचे अपना सवाल लिखें। आपकी जन्म कुंडली से पहला उत्तर बिल्कुल मुफ़्त है।',
     ctaButtonLabel: 'मेरा मुफ़्त उत्तर पाएं →',
   },
   {
@@ -917,56 +917,56 @@ export const TOPIC_PAGES_HI: readonly TopicPageContent[] = [
     path: '/hi/marriage-timing',
     alternatePath: '/marriage-timing',
     eyebrow: 'विवाह समय',
-    seoTitle: 'विवाह समय और कुंडली मिलान मार्गदर्शन — दिव्यांतर',
+    seoTitle: 'विवाह समय और कुंडली मिलान मार्गदर्शन | दिव्यांतर',
     seoDescription:
       'अपनी वैदिक जन्म कुंडली और सप्तम भाव दशा से जानें विवाह के अनुकूल महीने और शांत, स्पष्ट अनुकूलता। पहला उत्तर मुफ़्त।',
     h1: 'विवाह समय: अनुकूल महीने और शांत कुंडली अनुकूलता',
     subheadline:
-      'डरावने दोषों या अस्पष्ट भविष्यवाणियों के बिना समझें कि आपकी जन्म कुंडली में विवाह और साझेदारी का सही समय कब खुलता है।',
+      'डरावने दोषों या गोलमोल बातों के बिना जानें कि आपकी जन्म कुंडली में विवाह और साझेदारी का सही समय कब खुलता है।',
     sections: [
       {
         heading: 'वैदिक कुंडली में विवाह का समय कैसे देखा जाता है',
         paragraphs: [
-          'विवाह का निर्णय व्यक्ति और परिवार दोनों के लिए जीवन के सबसे महत्वपूर्ण पड़ावों में से एक है। वैदिक ज्योतिष में विवाह का समय सप्तम भाव (जीवनसाथी और साझेदारी), सप्तमेश, शुक्र व गुरु की स्थिति, नवमांश (D-9) कुंडली और आपकी सक्रिय विंशोत्तरी महादशा व अंतर्दशा से देखा जाता है।',
-          'जब दशा सप्तम, द्वितीय (परिवार विस्तार) या एकादश भाव से जुड़ती है और गुरु-शनि का गोचर सहायक होता है, तब अच्छे प्रस्ताव आने, बातचीत आगे बढ़ने और विवाह तय होने की संभावना स्वाभाविक रूप से मजबूत होती है। एक कठोर तारीख थोपने के बजाय हम उन महीनों को स्पष्ट करते हैं जहाँ समझ और सामंजस्य सबसे बेहतर बनता है।',
+          'विवाह का फैसला व्यक्ति और परिवार दोनों के लिए बड़ा मोड़ होता है। वैदिक ज्योतिष में विवाह का समय सप्तम भाव (जीवनसाथी), सप्तमेश, शुक्र व गुरु की स्थिति, नवमांश (D-9) कुंडली और आपकी सक्रिय विंशोत्तरी महादशा व अंतर्दशा से देखा जाता है।',
+          'जब दशा सप्तम, द्वितीय (परिवार) या एकादश भाव से जुड़ती है और गुरु-शनि का गोचर साथ देता है, तब अच्छे प्रस्ताव आने, बातचीत आगे बढ़ने और विवाह तय होने के योग मजबूत होते हैं। एक कठोर तारीख थोपने के बजाय हम वे महीने बताते हैं जहाँ समझ और तालमेल सबसे बेहतर बनता है।',
         ],
       },
       {
         heading: 'दोष के डर के बिना संतुलित कुंडली मिलान',
         paragraphs: [
-          'अक्सर केवल गुण मिलान के अंक या मांगलिक जैसे शब्दों को बिना संदर्भ देखकर परिवार अनावश्यक तनाव में आ जाता है। सच्चा वैदिक ज्योतिष कभी डराने के लिए नहीं बना। वास्तविक अनुकूलता दोनों व्यक्तियों के स्वभाव, संवाद शैली, जीवन मूल्यों और आने वाले वर्षों की साझा दशा के तालमेल से समझी जाती है।',
-          'दिव्यांतर पर विवाह समय और जोड़ी अनुकूलता को सरल, सम्मानजनक भाषा में समझाया जाता है — कहाँ स्वाभाविक तालमेल है, किन विषयों पर विवाह से पहले खुलकर बात करना उपयोगी है, और कौन से महीने शुभ शुरुआत के लिए अनुकूल हैं।',
+          'अक्सर सिर्फ गुण मिलान के अंक या मांगलिक जैसे शब्द देखकर परिवार बेवजह तनाव में आ जाता है। सच्चा वैदिक ज्योतिष डराने के लिए नहीं बना। असली अनुकूलता दोनों के स्वभाव, बातचीत के तरीके, जीवन की प्राथमिकताओं और आने वाले वर्षों की साझा दशा के तालमेल से समझी जाती है।',
+          'दिव्यांतर पर विवाह समय और जोड़ी मिलान सरल, सम्मानजनक भाषा में समझाया जाता है। आप जानते हैं कि स्वाभाविक तालमेल कहाँ है, किन बातों पर पहले खुलकर बात करनी चाहिए और कौन से महीने शुभ शुरुआत के लिए अच्छे हैं।',
         ],
       },
       {
-        heading: 'आपके वर्तमान चरण के अनुसार व्यावहारिक स्पष्टता',
+        heading: 'आपके मौजूदा चरण के हिसाब से सीधी सलाह',
         paragraphs: [
-          'चाहे आप अभी जीवनसाथी की तलाश शुरू कर रहे हों, किसी विशेष रिश्ते को आगे बढ़ाने का निर्णय ले रहे हों या सगाई-विवाह के महीने तय कर रहे हों, आपकी जन्म कुंडली आपको शांत दृष्टिकोण देती है।',
+          'चाहे आप अभी रिश्ता देखना शुरू कर रहे हों, किसी खास रिश्ते को आगे बढ़ाने का सोच रहे हों या सगाई-विवाह के महीने तय कर रहे हों, आपकी जन्म कुंडली आपको शांत समय-रेखा देती है।',
         ],
       },
     ],
     faqs: [
       {
         q: 'कुंडली से विवाह के अनुकूल महीने कैसे पता चलते हैं?',
-        a: 'सप्तम भाव, शुक्र और गुरु की स्थिति, नवमांश कुंडली, सक्रिय विंशोत्तरी दशा और गुरु-शनि के गोचर के संयोजन से वे महीने पहचाने जाते हैं जब विवाह या सगाई के योग मजबूत होते हैं।',
+        a: 'सप्तम भाव, शुक्र और गुरु की स्थिति, नवमांश कुंडली, सक्रिय विंशोत्तरी दशा और गुरु-शनि के गोचर को मिलाकर वे महीने पहचाने जाते हैं जब विवाह या सगाई के योग मजबूत होते हैं।',
       },
       {
         q: 'क्या मैं अपने पार्टनर की कुंडली के साथ अनुकूलता भी देख सकता हूँ?',
-        a: 'हाँ। आप दिव्यांतर ऐप में पार्टनर का जन्म विवरण जोड़कर जोड़ी प्रश्न पूछ सकते हैं या सरल भाषा में पूरी कपल रिपोर्ट देख सकते हैं।',
+        a: 'हाँ। आप दिव्यांतर ऐप में पार्टनर का जन्म विवरण जोड़कर जोड़ी प्रश्न पूछ सकते हैं या सरल भाषा में पूरी कपल रिपोर्ट पढ़ सकते हैं।',
       },
       {
         q: 'क्या दिव्यांतर मांगलिक या अन्य दोष बताकर डराता है?',
-        a: 'नहीं। हम हर ग्रह स्थिति को शांत और तथ्यात्मक रूप से समझाते हैं, ताकि आप सही संवाद और तैयारी के साथ निर्णय ले सकें।',
+        a: 'नहीं। हम हर ग्रह स्थिति को शांत और सीधी भाषा में समझाते हैं, ताकि आप सही बातचीत और तैयारी के साथ फैसला ले सकें।',
       },
     ],
     sampleQuestion: 'अगले दो वर्षों में मेरी कुंडली में विवाह का सबसे मजबूत समय कब है?',
     quickChips: [
       {label: 'विवाह का समय', question: 'अगले दो वर्षों में मेरी कुंडली में विवाह का सबसे मजबूत समय कब है?'},
       {label: '2027 में विवाह', question: 'क्या 2027 मेरे विवाह या सगाई के लिए अनुकूल वर्ष है?'},
-      {label: 'रिश्ते की स्पष्टता', question: 'मेरी कुंडली में जीवनसाथी और विवाह के संकेत क्या कहते हैं?'},
+      {label: 'रिश्ते की दिशा', question: 'मेरी कुंडली में जीवनसाथी और विवाह के संकेत क्या कहते हैं?'},
     ],
     ctaHeading: 'अपना विवाह समय प्रश्न पूछें',
-    ctaSubtext: 'निजी, शांत और सटीक जन्म कुंडली उत्तर — पहला उत्तर मुफ़्त है।',
+    ctaSubtext: 'निजी, शांत और सटीक जन्म कुंडली उत्तर। पहला उत्तर मुफ़्त है।',
     ctaButtonLabel: 'मेरा मुफ़्त उत्तर पाएं →',
   },
   {
@@ -975,38 +975,38 @@ export const TOPIC_PAGES_HI: readonly TopicPageContent[] = [
     path: '/hi/business-timing',
     alternatePath: '/business-timing',
     eyebrow: 'व्यापार और धन समय',
-    seoTitle: 'व्यापार और स्टार्टअप समय ज्योतिष — दिव्यांतर',
+    seoTitle: 'व्यापार और स्टार्टअप समय ज्योतिष | दिव्यांतर',
     seoDescription:
       'जन्म कुंडली के सप्तम, दशम व एकादश भाव की दशा से जानें व्यापार शुरू करने, विस्तार या बचत का सही समय। पहला उत्तर मुफ़्त।',
     h1: 'व्यापार समय: नया काम कब शुरू करें, बढ़ाएं या पूंजी सुरक्षित रखें',
     subheadline:
-      'अपनी वैदिक जन्म कुंडली के आधार पर व्यापार शुरुआत, साझेदारी और निवेश के लिए स्पष्ट महीने और व्यावहारिक कदम जानें।',
+      'अपनी वैदिक जन्म कुंडली के आधार पर व्यापार शुरुआत, साझेदारी और निवेश के लिए साफ महीने और व्यावहारिक कदम जानें।',
     sections: [
       {
         heading: 'कुंडली में नौकरी बनाम व्यापार और सही समय',
         paragraphs: [
-          'नया व्यापार शुरू करने, नौकरी छोड़ने या अपनी बचत लगाने का फैसला बड़ा आर्थिक कदम होता है। वैदिक ज्योतिष में उद्यमिता और व्यापारिक स्थिरता को तृतीय भाव (साहस और पहल), सप्तम भाव (ग्राहक और साझेदारी), दशम भाव (कर्म और नेतृत्व), एकादश भाव (आय और नेटवर्क) तथा बुध, शनि और गुरु की स्थिति से समझा जाता है।',
-          'जन्म क्षमता जितना ही महत्वपूर्ण है सही समय। मजबूत व्यापारिक कुंडली में भी अलग-अलग चरण आते हैं — कुछ महीने नौकरी के साथ पायलट मॉडल आज़माने के लिए बेहतर होते हैं, कुछ महीने नए ग्राहक और विस्तार के लिए, और कुछ सतर्क महीने पूंजी बचाने व खर्च नियंत्रित रखने के लिए।',
+          'नया व्यापार शुरू करने, नौकरी छोड़ने या अपनी बचत लगाने का फैसला बड़ा आर्थिक कदम होता है। वैदिक ज्योतिष में उद्यम और नकदी प्रवाह को तृतीय भाव (पहल), सप्तम भाव (ग्राहक और साझेदारी), दशम भाव (काम और नेतृत्व), एकादश भाव (आय और नेटवर्क) तथा बुध, शनि और गुरु की स्थिति से समझा जाता है।',
+          'जन्म क्षमता जितना ही ज़रूरी है सही समय। मजबूत व्यापारिक कुंडली में भी अलग-अलग दौर आते हैं: कुछ महीने नौकरी के साथ छोटे स्तर पर टेस्ट करने के लिए अच्छे होते हैं, कुछ महीने नए ग्राहक और विस्तार के लिए, और कुछ सतर्क महीने पूंजी बचाने व खर्च काबू में रखने के लिए।',
         ],
       },
       {
         heading: 'व्यापार शुरुआत और विस्तार की चरणबद्ध योजना',
         paragraphs: [
-          'दिव्यांतर आपकी लाहिरी जन्म कुंडली और विंशोत्तरी दशा की गणना करके आने वाले वर्ष को स्पष्ट चरणों में बाँटता है। आपको पता चलता है कि कब कंपनी या दुकान की शुरुआत करना अनुकूल है, कब साझेदारी के समझौते करना ठीक रहेगा और किन महीनों में बड़े ऋण या जोखिम भरे निवेश से बचना समझदारी है।',
-          'यह मार्गदर्शन वित्तीय योजना या कानूनी सलाह का विकल्प नहीं है, बल्कि एक समय-दृष्टि है जो आपकी मेहनत और पूंजी को अधिक सुरक्षित व संतुलित बनाती है।',
+          'दिव्यांतर आपकी लाहिरी जन्म कुंडली और विंशोत्तरी दशा की गणना करके आने वाले साल को साफ चरणों में बाँटता है। आपको पता चलता है कि कब कंपनी या दुकान शुरू करना ठीक है, कब साझेदारी के समझौते करें और किन महीनों में बड़े कर्ज या जोखिम से बचना समझदारी है।',
+          'यह मार्गदर्शन वित्तीय योजना या कानूनी सलाह का विकल्प नहीं है, बल्कि समय का एक साफ नक्शा है जो आपकी मेहनत और पूंजी को संभालने में मदद करता है।',
         ],
       },
       {
-        heading: 'साझेदारी और आय स्थिरता पर स्पष्ट दृष्टि',
+        heading: 'साझेदारी और आय स्थिरता पर सीधी सलाह',
         paragraphs: [
-          'चाहे आप अकेले काम शुरू करना चाहते हों या किसी पार्टनर के साथ, या मौजूदा व्यापार में आय की रफ्तार समझना चाहते हों — अपनी वास्तविक स्थिति के साथ प्रश्न पूछें और सरल, स्पष्ट उत्तर पाएं।',
+          'चाहे आप अकेले काम शुरू करना चाहते हों या किसी पार्टनर के साथ, या मौजूदा व्यापार में आमदनी की रफ्तार समझना चाहते हों, अपनी असली स्थिति के साथ सवाल पूछें और सीधा उत्तर पाएं।',
         ],
       },
     ],
     faqs: [
       {
         q: 'क्या कुंडली बता सकती है कि मेरे लिए व्यापार बेहतर है या नौकरी?',
-        a: 'हाँ। षष्ठ भाव (नौकरी) की तुलना तृतीय, सप्तम और दशम भाव तथा आपकी चल रही दशा से करने पर स्पष्ट होता है कि अभी स्वतंत्र व्यापार, साइड-बिज़नेस या नौकरी में आगे बढ़ना अधिक अनुकूल है।',
+        a: 'हाँ। षष्ठ भाव (नौकरी) की तुलना तृतीय, सप्तम और दशम भाव तथा आपकी चल रही दशा से करने पर साफ होता है कि अभी स्वतंत्र व्यापार, साइड-बिज़नेस या नौकरी में आगे बढ़ना ज्यादा ठीक है।',
       },
       {
         q: 'व्यापार शुरू करने के लिए अनुकूल समय कैसे तय होता है?',
@@ -1017,14 +1017,14 @@ export const TOPIC_PAGES_HI: readonly TopicPageContent[] = [
         a: 'नहीं। दिव्यांतर वैदिक समय मार्गदर्शन देता है। बड़े आर्थिक निर्णयों के लिए हमेशा बजट और योग्य वित्तीय सलाहकार की मदद लें।',
       },
     ],
-    sampleQuestion: 'मुझे अपना व्यापार कब शुरू करना चाहिए — अभी या नौकरी के साथ पहले टेस्ट करूँ?',
+    sampleQuestion: 'मुझे अपना व्यापार कब शुरू करना चाहिए: अभी या नौकरी के साथ पहले टेस्ट करूँ?',
     quickChips: [
       {label: 'व्यापार की शुरुआत', question: 'मुझे अपना व्यापार कब शुरू करना चाहिए?'},
       {label: 'साझेदारी या अकेले', question: 'क्या मेरी कुंडली में पार्टनरशिप या अकेले व्यापार करना बेहतर है?'},
       {label: 'व्यापार विस्तार', question: 'अगले 12 महीनों में व्यापार बढ़ाने के सबसे मजबूत महीने कौन से हैं?'},
     ],
     ctaHeading: 'अपना व्यापार समय प्रश्न पूछें',
-    ctaSubtext: 'स्पष्ट समय चरण और व्यावहारिक कदम पाएं — पहला उत्तर मुफ़्त है।',
+    ctaSubtext: 'साफ समय चरण और व्यावहारिक कदम पाएं। पहला उत्तर मुफ़्त है।',
     ctaButtonLabel: 'मेरा मुफ़्त उत्तर पाएं →',
   },
   {
@@ -1033,7 +1033,7 @@ export const TOPIC_PAGES_HI: readonly TopicPageContent[] = [
     path: '/hi/foreign-travel-yoga',
     alternatePath: '/foreign-travel-yoga',
     eyebrow: 'विदेश यात्रा और प्रवास',
-    seoTitle: 'विदेश यात्रा और विदेश बसने के योग — दिव्यांतर',
+    seoTitle: 'विदेश यात्रा और विदेश बसने के योग | दिव्यांतर',
     seoDescription:
       'जन्म कुंडली के नवम और द्वादश भाव की दशा से जानें विदेश पढ़ाई, नौकरी या बसने के अनुकूल महीने। पहला उत्तर मुफ़्त।',
     h1: 'विदेश यात्रा योग: विदेश पढ़ाई, नौकरी और बसने का सही समय',
@@ -1043,19 +1043,19 @@ export const TOPIC_PAGES_HI: readonly TopicPageContent[] = [
       {
         heading: 'वैदिक कुंडली में विदेश यात्रा योग कैसे बनता है',
         paragraphs: [
-          'वैदिक ज्योतिष में विदेश यात्रा, विदेशी विश्वविद्यालय में पढ़ाई और विदेश में नौकरी या बसने के योग स्पष्ट भाव संयोजनों से देखे जाते हैं। नवम भाव लंबी यात्रा और उच्च शिक्षा का है, द्वादश भाव दूर देश और जन्म स्थान से बाहर बसने का संकेत देता है, चतुर्थ भाव निवास परिवर्तन दिखाता है, और चर राशियाँ (मेष, कर्क, तुला, मकर) तथा राहु, शनि व गुरु विदेश गति को बल देते हैं।',
-          'जब लग्न, चतुर्थ, नवम, दशम और द्वादश भाव के बीच मजबूत संबंध बनते हैं, तो व्यक्ति के जीवन में अंतर्राष्ट्रीय अवसर आते हैं — चाहे वह अल्पकालिक यात्रा हो, विदेशी डिग्री हो या विदेश में दीर्घकालिक करियर।',
+          'वैदिक ज्योतिष में विदेश यात्रा, विदेशी विश्वविद्यालय में पढ़ाई और विदेश में नौकरी या बसने के योग साफ भाव संयोजनों से देखे जाते हैं। नवम भाव लंबी यात्रा और उच्च शिक्षा का है, द्वादश भाव दूर देश और जन्म स्थान से बाहर बसने का संकेत देता है, चतुर्थ भाव निवास बदलाव दिखाता है, और चर राशियाँ (मेष, कर्क, तुला, मकर) तथा राहु, शनि व गुरु विदेश गति को बल देते हैं।',
+          'जब लग्न, चतुर्थ, नवम, दशम और द्वादश भाव के बीच मजबूत संबंध बनते हैं, तो व्यक्ति के जीवन में अंतर्राष्ट्रीय अवसर आते हैं: चाहे वह छोटी यात्रा हो, विदेशी डिग्री हो या विदेश में लंबा करियर।',
         ],
       },
       {
         heading: 'वीज़ा, एडमिशन और विदेश नौकरी के अनुकूल महीने',
         paragraphs: [
-          'कुंडली में योग होने के साथ यह जानना ज़रूरी है कि वह योग कब सक्रिय होगा। दिव्यांतर आपकी चल रही विंशोत्तरी महादशा, अंतर्दशा और गोचर की गणना करके उन महीनों को चिह्नित करता है जब नवम और द्वादश भाव की ऊर्जा चरम पर होती है।',
-          'इससे आप साफ देख सकते हैं कि परीक्षा, विश्वविद्यालय आवेदन या अंतर्राष्ट्रीय जॉब आवेदन कब शुरू करें और कब दस्तावेज़ी प्रक्रिया में अतिरिक्त धैर्य रखना चाहिए।',
+          'कुंडली में योग होने के साथ यह जानना ज़रूरी है कि वह योग कब खुलेगा। दिव्यांतर आपकी चल रही विंशोत्तरी महादशा, अंतर्दशा और गोचर की गणना करके वे महीने बताता है जब नवम और द्वादश भाव की ऊर्जा सबसे मजबूत होती है।',
+          'इससे आप साफ देख सकते हैं कि परीक्षा, विश्वविद्यालय आवेदन या अंतर्राष्ट्रीय जॉब आवेदन कब शुरू करें और कब कागज़ी प्रक्रिया में अतिरिक्त धैर्य रखना चाहिए।',
         ],
       },
       {
-        heading: 'बड़े निर्णय से पहले शांत स्पष्टता',
+        heading: 'बड़े कदम से पहले सही तैयारी',
         paragraphs: [
           'दूसरे देश में जाना करियर, परिवार और आर्थिक योजना तीनों को प्रभावित करता है। जन्म कुंडली की समय-रेखा आपको यह तौलने में मदद करती है कि अभी विदेश जाना आपके अगले कुछ वर्षों के लिए कितना सहायक है।',
         ],
@@ -1072,7 +1072,7 @@ export const TOPIC_PAGES_HI: readonly TopicPageContent[] = [
       },
       {
         q: 'मैं कितने समय आगे तक के योग देख सकता हूँ?',
-        a: 'आपका पहला मुफ़्त उत्तर आने वाले 12 से 24 महीनों के मुख्य समय चरण दिखाता है, और जरूरत होने पर आप पूरी वार्षिक रिपोर्ट भी देख सकते हैं।',
+        a: 'आपका पहला मुफ़्त उत्तर आने वाले 12 से 24 महीनों के मुख्य समय चरण दिखाता है, और जरूरत होने पर आप पूरी वार्षिक रिपोर्ट भी पढ़ सकते हैं।',
       },
     ],
     sampleQuestion: 'क्या मेरी कुंडली में विदेश जाने या बसने का योग है और सबसे अच्छा समय कब है?',
@@ -1082,7 +1082,7 @@ export const TOPIC_PAGES_HI: readonly TopicPageContent[] = [
       {label: 'विदेश प्रवास', question: 'क्या मेरी कुंडली में लंबे समय के लिए विदेश बसने का योग है?'},
     ],
     ctaHeading: 'अपना विदेश यात्रा समय जानें',
-    ctaSubtext: 'पढ़ाई, नौकरी या प्रवास से जुड़ा प्रश्न पूछें — पहला उत्तर मुफ़्त है।',
+    ctaSubtext: 'पढ़ाई, नौकरी या प्रवास से जुड़ा प्रश्न पूछें। पहला उत्तर मुफ़्त है।',
     ctaButtonLabel: 'मेरा मुफ़्त उत्तर पाएं →',
   },
 ];

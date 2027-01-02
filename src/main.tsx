@@ -3,8 +3,12 @@ import {createRoot, hydrateRoot} from 'react-dom/client';
 import App from './App.tsx';
 import {installClarityInputMasking} from './lib/analytics.ts';
 import {installGlobalErrorHandlers} from './lib/errorReporting.ts';
+import {captureLandingAttribution} from './lib/landingAttribution.ts';
 import './public.css';
 
+// Capture first-touch & last-touch attribution immediately on first paint/load
+// (before any SPA route transition or auth redirect can alter query params/referrer).
+captureLandingAttribution();
 installGlobalErrorHandlers();
 installClarityInputMasking();
 

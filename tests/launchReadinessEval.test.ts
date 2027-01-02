@@ -518,10 +518,10 @@ describe('Launch-Readiness Eval & Sweep (Sections A–E)', () => {
     expect(modalSrc).toContain('getUserFacingAreaLabel');
     expect(modalSrc).not.toContain('formatCostUsd');
 
-    // D: Auth isolation — console uses dedicated consoleAuth on 'divyantar-console' app
+    // D: Shared Firebase Auth persistence — consoleAuth aliases the default app auth so /start and /console share session
     const firebaseSrc = readWorkspace('src/lib/firebase.ts');
-    expect(firebaseSrc).toContain("CONSOLE_FIREBASE_APP_NAME = 'divyantar-console'");
-    expect(firebaseSrc).toContain('export const consoleAuth');
+    expect(firebaseSrc).toContain("CONSOLE_FIREBASE_APP_NAME = '[DEFAULT]'");
+    expect(firebaseSrc).toContain('export const consoleAuth = auth');
     for (const consoleFile of [
       'src/components/screens/ConsoleDataPage.tsx',
       'src/components/console/ConsoleLayout.tsx',

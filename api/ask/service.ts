@@ -93,8 +93,12 @@ import {
 } from '../guidance/guideVoice.ts';
 import {listTrainingExamples} from '../guidance/learningLoop.ts';
 import {
+  buildHumanAstrologerStyleBlock,
+  logLanguageValidationFailure,
   normalizeLanguage,
   resolveAskReplyLanguage,
+  translateFailedFieldsWithGemini,
+  validateJsonFieldsLanguage,
   validateModelOutputLanguage,
 } from '../guidance/language.ts';
 import {LAUNCH_DEFAULTS} from '../config/launchDefaults.ts';
@@ -2445,7 +2449,12 @@ export async function submitAskQuestion(
   // 0) SAFETY FIRST PRE-CHECK (deterministic + cheap fast-model classifier; runs BEFORE cache, BEFORE quota, BEFORE any astro/LLM call)
   const skipLiveFastSafetyInOfflineTest =
     !hooks?.safetyFastModelCaller &&
-    Boolean(hooks?.geminiAstroCaller || hooks?.geminiCaller || hooks?.geminiFastCaller);
+    Boolean(
+      hooks?.geminiAstroCaller ||
+        hooks?.geminiCaller ||
+        hooks?.geminiFastCaller ||
+        hooks?.primaryIntentClassifier
+    );
   const safetyPre = await runPreLlmSafetyGate(cleanedQuestion, replyLanguage, {
     fastModelCaller: hooks?.safetyFastModelCaller,
     skipFastModel: skipLiveFastSafetyInOfflineTest,
@@ -4543,26 +4552,57 @@ ${unknownTimeInstruction}
       });
 
       if (validation.valid && validation.astro) {
-        // Part E: Validate model output language matches target language; regenerate once on Flash-Lite if drifted
-        const langCheckText = [
-          validation.astro.empathyLine,
-          validation.astro.timingAnswer,
-          validation.astro.basedOnLine,
-        ]
-          .filter(Boolean)
-          .join(' ');
-        const langValidation = validateModelOutputLanguage(langCheckText, effectiveReplyLanguage);
-        if (!langValidation.valid) {
-          lastReason = `language drift (${langValidation.reason || 'wrong language'})`;
+        // Strict per-field language check: retry once, then translate ONLY failed fields; log category-only
+        const fieldCheck = validateJsonFieldsLanguage(
+          {
+            empathyLine: validation.astro.empathyLine,
+            timingAnswer: validation.astro.timingAnswer,
+            basedOnLine: validation.astro.basedOnLine,
+          },
+          effectiveReplyLanguage
+        );
+        if (!fieldCheck.valid) {
+          lastReason = `language drift (${fieldCheck.failedPaths.join(', ') || 'wrong language'})`;
           if (attempt === 0) {
             firstAttemptRejectReason = lastReason;
-            console.warn(
-              `[ask] Output language drift on attempt 1 (target=${effectiveReplyLanguage}, detected=${langValidation.detectedLanguage}): regenerating on Flash-Lite`
-            );
+            logLanguageValidationFailure('ask_astro', effectiveReplyLanguage, 'initial');
             continue;
           }
-          // Attempt 2 still drifted: fall through to localized engine-only fallback
-          lastError = `Language drift persisted after Flash-Lite retry: ${langValidation.reason}`;
+          logLanguageValidationFailure('ask_astro', effectiveReplyLanguage, 'retry');
+          const translated = await translateFailedFieldsWithGemini(
+            fieldCheck.failedFields,
+            effectiveReplyLanguage
+          );
+          if (translated) {
+            const patchedAstro = {
+              ...validation.astro,
+              ...(translated.empathyLine ? {empathyLine: translated.empathyLine} : {}),
+              ...(translated.timingAnswer ? {timingAnswer: translated.timingAnswer} : {}),
+              ...(translated.basedOnLine ? {basedOnLine: translated.basedOnLine} : {}),
+            };
+            const recheck = validateJsonFieldsLanguage(
+              {
+                empathyLine: patchedAstro.empathyLine,
+                timingAnswer: patchedAstro.timingAnswer,
+                basedOnLine: patchedAstro.basedOnLine,
+              },
+              effectiveReplyLanguage
+            );
+            if (recheck.valid) {
+              return {
+                astro: patchedAstro,
+                model: modelUsed,
+                lastError: '',
+                lastModelAttempted: modelUsed,
+                attempts: attempt + 1,
+                fallbackUsed: true,
+                firstAttemptRejectReason,
+                firstChunkMs: capturedFirstChunkMs,
+              };
+            }
+            logLanguageValidationFailure('ask_astro', effectiveReplyLanguage, 'translate');
+          }
+          lastError = `Language drift persisted after retry: ${fieldCheck.failedPaths.join(', ')}`;
           break;
         }
         return {
@@ -4674,6 +4714,30 @@ ${unknownTimeInstruction}
             model: modelUsed,
             failed: false,
           };
+        }
+        logLanguageValidationFailure(
+          'ask_practical',
+          effectiveReplyLanguage,
+          attempt === 0 ? 'initial' : 'retry'
+        );
+        if (attempt === 1) {
+          const translated = await translateFailedFieldsWithGemini(
+            {practicalStep: validation.practicalStep},
+            effectiveReplyLanguage
+          );
+          if (
+            translated?.practicalStep &&
+            validateModelOutputLanguage(translated.practicalStep, effectiveReplyLanguage).valid
+          ) {
+            return {
+              practicalStep: translated.practicalStep,
+              evidenceId: validation.evidenceId ?? null,
+              wordCount: countWords(translated.practicalStep),
+              model: modelUsed,
+              failed: false,
+            };
+          }
+          logLanguageValidationFailure('ask_practical', effectiveReplyLanguage, 'translate');
         }
         lastReason = `language purity mismatch: ${langCheck.reason}`;
       } else {
@@ -6004,8 +6068,10 @@ export async function submitFreeFollowUp(
     required: ['reply'],
   };
 
-  const sysPrompt =
-    'You are Divyantar’s calm Vedic guide giving ONE brief, practical follow-up clarification on an existing reading. Never invent new planets, houses, dates, or statistics. Keep it warm, plain-language, zero fear, zero system jargon, strictly 2–3 short sentences.';
+  const sysPrompt = [
+    'You are a thoughtful human astrologer giving ONE brief, practical follow-up on an existing reading. Never invent new planets, houses, dates, or statistics. Keep it warm, plain, zero fear, zero system jargon, strictly 2 to 3 short sentences.',
+    buildHumanAstrologerStyleBlock(replyLang),
+  ].join('\n\n');
   const usrPrompt = [
     `Original question: ${parent.question}`,
     `Original answer summary: ${priorLead.slice(0, 320)}`,
@@ -6019,7 +6085,7 @@ export async function submitFreeFollowUp(
       ? [`Saved profile context: ${threeTurnSummary.savedContextLines.join('; ').slice(0, 260)}`]
       : []),
     `User's free follow-up: ${cleanedQ}`,
-    `Reply STRICTLY in ${langLabel} in 2–3 short sentences (under 75 words). Return ONLY JSON: { "reply": "..." }.`,
+    `Reply STRICTLY in ${langLabel} in 2 to 3 short sentences (under 75 words). Return ONLY JSON: { "reply": "..." }.`,
   ].join('\n');
 
   const fastRun = await runGeminiAstroJson({
@@ -6041,11 +6107,12 @@ export async function submitFreeFollowUp(
     }
   }
 
-  // Part E: Validate follow-up reply language; regenerate once on Flash-Lite if drifted
+  // Validate follow-up reply language: regenerate once, then translate failed field, logging category-only
   if (replyText && !validateModelOutputLanguage(replyText, replyLang).valid) {
+    logLanguageValidationFailure('ask_followup', replyLang, 'initial');
     const retryRun = await runGeminiAstroJson({
       systemPrompt: sysPrompt,
-      userPrompt: `${usrPrompt}\nCRITICAL: Your previous draft used the wrong language. Translate/rewrite it STRICTLY into ${langLabel}.`,
+      userPrompt: `${usrPrompt}\nCRITICAL: Your previous draft used the wrong language. Rewrite it STRICTLY in ${langLabel}.`,
       maxOutputTokens: 150,
       strictMaxOutputTokens: true,
       preferFastOnly: true,
@@ -6059,7 +6126,15 @@ export async function submitFreeFollowUp(
     if (typeof retryRaw === 'string' && validateModelOutputLanguage(retryRaw, replyLang).valid) {
       replyText = retryRaw.replace(/\s+/g, ' ').trim().slice(0, 520);
     } else {
-      replyText = '';
+      logLanguageValidationFailure('ask_followup', replyLang, 'retry');
+      const sourceForTranslate = typeof retryRaw === 'string' && retryRaw.trim() ? retryRaw : replyText;
+      const translated = await translateFailedFieldsWithGemini({reply: sourceForTranslate}, replyLang);
+      if (translated?.reply && validateModelOutputLanguage(translated.reply, replyLang).valid) {
+        replyText = translated.reply.replace(/\s+/g, ' ').trim().slice(0, 520);
+      } else {
+        logLanguageValidationFailure('ask_followup', replyLang, 'translate');
+        replyText = '';
+      }
     }
   }
 
@@ -6068,7 +6143,7 @@ export async function submitFreeFollowUp(
       replyLang === 'hi'
         ? `इस जवाब के अनुसार अभी सबसे सुरक्षित शुरुआत एक छोटे, स्पष्ट कदम से करना है और ${parent.answer.colorTimeline?.[0]?.windowLabel || 'अगले अच्छे समय'} में मुख्य निर्णय लेना है।`
         : replyLang === 'en'
-          ? `Building on this reading, start with one low-risk preparation step this week and anchor your main commitment inside ${parent.answer.colorTimeline?.[0]?.windowLabel || 'your next supportive window'}.`
+          ? `Building on this reading, start with one low-risk preparation step this week and anchor your main commitment inside ${parent.answer.colorTimeline?.[0]?.windowLabel || 'your next good window'}.`
           : `Is reading ke hisaab se sabse safe pehla step yeh hai ki is hafte chhoti taiyaari pakki karein aur main move ${parent.answer.colorTimeline?.[0]?.windowLabel || 'agle achhe samay'} mein karein.`;
   }
 

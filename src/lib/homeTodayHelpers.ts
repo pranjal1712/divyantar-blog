@@ -472,8 +472,8 @@ export function buildHomeDoAction(params: {
                 {
                   action: 'Move your single highest-priority decision forward today.',
                   reason: cleanDasha
-                    ? `Your ${cleanDasha} period lines up best for clear follow-through.`
-                    : 'Clarity and momentum across your areas support one decisive step.',
+                    ? `Your ${cleanDasha} period lines up best for steady follow-through.`
+                    : 'Your timing across areas backs one firm step today.',
                 },
                 {
                   action: 'Lock in the one concrete step that matters most today.',
@@ -484,12 +484,12 @@ export function buildHomeDoAction(params: {
                 {
                   action: `Move your single highest-priority decision forward in the ${bestPart}.`,
                   reason: cleanDasha
-                    ? `Your ${cleanDasha} period lines up best for clear follow-through in the ${bestPart}.`
-                    : `Clarity and momentum across your areas peak in the ${bestPart}.`,
+                    ? `Your ${cleanDasha} period lines up best for steady follow-through in the ${bestPart}.`
+                    : `Your focus and pace across areas peak in the ${bestPart}.`,
                 },
                 {
                   action: `Lock in one concrete step that matters most during the ${bestPart}.`,
-                  reason: `Momentum is cleanest in the ${bestPart} before the pace shifts.`,
+                  reason: `Momentum is strongest in the ${bestPart} before the pace shifts.`,
                 },
               ]
           : omitTimePhrase
@@ -497,24 +497,24 @@ export function buildHomeDoAction(params: {
                 {
                   action: 'Aaj ka apna ek sabse bada decision ya kaam aage badhayein.',
                   reason: cleanDasha
-                    ? `Aapka ${cleanDasha} daur clear focus aur follow-through deta hai.`
+                    ? `Aapka ${cleanDasha} daur seedha focus aur follow-through deta hai.`
                     : 'Saare areas ka flow aaj ek solid step ko support karta hai.',
                 },
                 {
                   action: 'Aaj ki sabse zaroori priority ko ek pakka step aage badhayein.',
-                  reason: 'Clear focus aur calm momentum aaj sabse zyada fayda deta hai.',
+                  reason: 'Seedha focus aur shaant raftaar aaj sabse zyada fayda deta hai.',
                 },
               ]
             : [
                 {
                   action: `${bestPartCap} mein apna aaj ka ek sabse bada decision ya kaam aage badhayein.`,
                   reason: cleanDasha
-                    ? `Aapke ${cleanDasha} daur mein ${bestPart} sabse clear focus deta hai.`
+                    ? `Aapke ${cleanDasha} daur mein ${bestPart} sabse seedha focus deta hai.`
                     : `Saare areas ka flow ${bestPart} mein sabse smooth rehta hai.`,
                 },
                 {
                   action: `Aaj ki sabse zaroori priority ko ${bestPart} mein final touch dein.`,
-                  reason: `${bestPartCap} mein clarity aur momentum sabse strong hota hai.`,
+                  reason: `${bestPartCap} mein focus aur momentum sabse strong hota hai.`,
                 },
               ]
       : status === 'careful'

@@ -408,7 +408,7 @@ describe('Tester Feedback Round 1', () => {
   });
 
   it('6) Daily return loop (push only): morning push copy, 2h follow-up deep link, quiet hours, max 2/day cap', () => {
-    expect(DAILY_NOTE_PUSH_BODY).toBe('Anything important today? Get your timing for it.');
+    expect(DAILY_NOTE_PUSH_BODY).toBe('Anything important today? Check your timing first.');
     expect(MAX_PUSHES_PER_USER_PER_DAY).toBe(2);
 
     const followUpLink = buildPushDeepLink('moment_followup', 'log_123', {momentId: 'mom_456'});

@@ -39,6 +39,7 @@ export function shouldShowPublicLanding(opts: {
 
 function isConsoleOrAdminRoute(pathname: string): boolean {
   return (
+    pathname === '/admin' ||
     pathname === '/admin/chart' ||
     pathname === '/admin/content' ||
     pathname === '/design-system' ||

@@ -149,12 +149,12 @@ export const PublicPricingPage: React.FC<PublicPricingPageProps> = ({
             Pricing (INR)
           </p>
           <h1 className="text-3xl font-semibold leading-tight tracking-[-0.025em] text-[#FBF5E6] sm:text-4xl">
-            Simple, transparent pricing
+            What it costs
           </h1>
           <p className="text-base leading-relaxed text-[#D4D5EE]">
             {subscriptionsEnabled
-              ? 'Your first question and 15-day Disha guidance are always free. When you want deeper reports or ongoing guidance, pick a one-time pack or a monthly Plus/Family membership with zero hidden fees.'
-              : 'Your first question and 15-day Disha guidance are always free. When you want deeper reports or additional questions, choose a one-time pack with zero hidden fees.'}
+              ? 'Your first question is free. So is 15 days of Disha. After that, pay for what you use: a pack of questions, a report, or a monthly plan.'
+              : 'Your first question is free. So is 15 days of Disha. After that, pay for what you use: a pack of questions or a report.'}
           </p>
         </section>
 
@@ -166,11 +166,11 @@ export const PublicPricingPage: React.FC<PublicPricingPageProps> = ({
                 Included free
               </p>
               <h2 className="mt-1 text-xl font-semibold tracking-tight text-[#FBF5E6]">
-                1st question free + 15-day Disha guidance
+                1st question free + 15 days of Disha
               </h2>
               <p className="mt-1 text-sm text-[#D4D5EE]">
-                Includes your full Vedic birth chart calculation, one elaborate answer with timing
-                windows, and daily Disha rhythm.
+                We work out your full birth chart, answer one question in detail with dates, and
+                send you daily Disha for 15 days.
               </p>
             </div>
             <a
@@ -187,11 +187,12 @@ export const PublicPricingPage: React.FC<PublicPricingPageProps> = ({
           <section className="space-y-4" data-testid="pricing-subscriptions-section">
             <div>
               <h2 className="text-2xl font-semibold tracking-tight text-[#FBF5E6]">
-                Plus &amp; Family memberships
+                Plus &amp; Family plans
               </h2>
               <p className="mt-1 text-sm text-[#B9BBDD]">
-                Monthly plans with 90-day Disha maps, monthly reports, and shared family questions.
-                Renews on your purchase date every month · Cancel anytime.
+                Monthly plans with 90-day Disha maps, monthly reports, and 12 questions a month on
+                Plus (or 40 shared on Family). Renews on your purchase date every month. Cancel
+                anytime.
               </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
@@ -234,7 +235,7 @@ export const PublicPricingPage: React.FC<PublicPricingPageProps> = ({
               Yearly &amp; Couple reports
             </h2>
             <p className="mt-1 text-sm text-[#B9BBDD]">
-              Comprehensive roadmaps built from the same chart timeline as Ask and Disha.
+              Month-by-month reports built from the same birth chart calculation as Ask and Disha.
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -247,25 +248,42 @@ export const PublicPricingPage: React.FC<PublicPricingPageProps> = ({
         </section>
 
         {/* Consultations */}
-        {subscriptionsEnabled && (
-          <section className="space-y-4">
-            <div>
-              <h2 className="text-2xl font-semibold tracking-tight text-[#FBF5E6]">
-                1-on-1 consultations
-              </h2>
-              <p className="mt-1 text-sm text-[#B9BBDD]">
-                Optional private sessions for high-stakes life decisions.
-              </p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {sessions.map((item, idx) => (
+        <section className="space-y-4" data-testid="pricing-consultations-section">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight text-[#FBF5E6]">
+              1-on-1 consultations
+            </h2>
+            <p className="mt-1 text-sm text-[#B9BBDD]">
+              Private 30-minute session with an experienced astrologer, about your own chart. INR
+              1,000 inclusive.
+            </p>
+          </div>
+          <div className={`grid gap-4 ${subscriptionsEnabled ? 'sm:grid-cols-2' : 'sm:grid-cols-1 max-w-xl'}`}>
+            {(subscriptionsEnabled ? sessions : [BILLING_CATALOG_ITEMS.session_astrologer]).map(
+              (item, idx) => (
                 <RevealOnScroll key={item.key} delayMs={idx * 85} className="h-full">
-                  <PlanCard item={item} />
+                  <PlanCard
+                    item={item}
+                    testId={
+                      item.key === 'session_astrologer'
+                        ? 'pricing-card-session-astrologer'
+                        : 'pricing-card-session-decision'
+                    }
+                    footnote={
+                      item.key === 'session_astrologer'
+                        ? 'INR 1,000 for 30 minutes (inclusive). Secure payment via Razorpay. Sessions can be rescheduled (no refunds once booked).'
+                        : undefined
+                    }
+                    ctaLabel={
+                      item.key === 'session_astrologer' ? 'Book 30-min call (₹1,000)' : undefined
+                    }
+                    ctaHref={item.key === 'session_astrologer' ? '/start?tab=guide' : undefined}
+                  />
                 </RevealOnScroll>
-              ))}
-            </div>
-          </section>
-        )}
+              )
+            )}
+          </div>
+        </section>
 
         {/* Subscription FAQs */}
         {subscriptionsEnabled && (
@@ -296,26 +314,27 @@ export const PublicPricingPage: React.FC<PublicPricingPageProps> = ({
         <RevealOnScroll>
           <section className="rounded-2xl border border-white/12 bg-white/[0.035] p-6">
             <h2 className="text-xl font-semibold tracking-tight text-[#FBF5E6]">
-              Fair, clear refund policy
+              Refunds
             </h2>
             <ul className="mt-3 space-y-2 text-sm leading-relaxed text-[#D4D5EE]">
               <li>
-                <strong className="text-[#FBF5E6]">Failed answers:</strong> Credits are automatically
-                restored if a technical issue prevents your answer from being delivered.
+                <strong className="text-[#FBF5E6]">Failed answers:</strong> If a technical glitch
+                stops your answer from loading, we put your credit straight back.
               </li>
               <li>
-                <strong className="text-[#FBF5E6]">Unused question packs:</strong> Eligible for a full
-                refund within 2 days of purchase when zero credits have been used.
+                <strong className="text-[#FBF5E6]">Unused question packs:</strong> Changed your mind
+                within 2 days and used zero questions? We refund the pack in full.
               </li>
               <li>
-                <strong className="text-[#FBF5E6]">Monthly subscriptions:</strong> Cancel anytime in
-                the You tab. Access continues through the end of your current paid cycle; there are
-                no partial-month refunds.
+                <strong className="text-[#FBF5E6]">Monthly plans:</strong> Cancel anytime in the You
+                tab. You keep access until the end of your current paid month; we do not refund
+                partial months.
               </li>
               <li>
-                <strong className="text-[#FBF5E6]">Reports &amp; calls:</strong> Unlocked reports are
-                non-refundable once viewed except for duplicate charges or defects; scheduled 1-on-1
-                calls may be rescheduled but not refunded.
+                <strong className="text-[#FBF5E6]">Reports &amp; calls:</strong> Once you&apos;ve
+                opened a report, we can&apos;t refund it. If you were charged twice or something
+                broke, we&apos;ll fix it or refund you. Scheduled 1-on-1 calls can be rescheduled,
+                not refunded.
               </li>
             </ul>
             <a

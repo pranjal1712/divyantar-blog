@@ -137,7 +137,7 @@ export const PublicRashiPage: React.FC<PublicRashiPageProps> = ({slug}) => {
         {/* Ask Your Timing Question CTA */}
         <PublicQuestionBox
           heading={`Ask your ${rashi.sanskritName} timing question`}
-          subtext="Get the exact months for career, marriage, or money from your full Vedic birth chart — first answer free."
+          subtext="Get exact months for career, marriage, or money from your full Vedic birth chart. Your first answer is free."
           placeholder={rashi.sampleQuestion}
           buttonLabel="Ask your timing question →"
           quickChips={rashi.quickChips}

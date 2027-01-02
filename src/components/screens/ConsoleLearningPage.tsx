@@ -3,9 +3,11 @@ import {api} from '../../lib/api';
 import {formatIstDateTime} from '../../lib/ics';
 import type {GuideEditRecord, TrainingExampleRecord} from '../../types/console';
 import {useConsoleAuth} from '../console/ConsoleLayout';
+import {ConsoleAuthGate} from '../console/ConsoleAuthGate';
 
 export const ConsoleLearningPage: React.FC = () => {
-  const {user, authReady, canAccess} = useConsoleAuth();
+  const authState = useConsoleAuth();
+  const {authReady, canAccess, getIdToken} = authState;
   const [trainingExamples, setTrainingExamples] = useState<TrainingExampleRecord[]>([]);
   const [guideEdits, setGuideEdits] = useState<GuideEditRecord[]>([]);
   const [fewShotCount, setFewShotCount] = useState(0);
@@ -23,7 +25,7 @@ export const ConsoleLearningPage: React.FC = () => {
     if (!canAccess) return;
     setLoading(true);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       const res = await api.consoleGetLearning(idToken);
       setTrainingExamples(res.trainingExamples);
       setGuideEdits(res.guideEdits);
@@ -48,7 +50,7 @@ export const ConsoleLearningPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [canAccess, user]);
+  }, [canAccess, getIdToken]);
 
   useEffect(() => {
     if (authReady && canAccess) {
@@ -60,7 +62,7 @@ export const ConsoleLearningPage: React.FC = () => {
     setPromotingId(exampleId);
     setBanner(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       const res = await api.consolePromoteTrainingExample(exampleId, idToken);
       setTrainingExamples((prev) =>
         prev.map((ex) => (ex.id === exampleId ? res.trainingExample : ex))
@@ -86,7 +88,7 @@ export const ConsoleLearningPage: React.FC = () => {
     setSavingOutcomeId(exampleId);
     setBanner(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       const res = await api.consoleSaveTrainingOutcome(exampleId, draft, idToken);
       setTrainingExamples((prev) =>
         prev.map((ex) => (ex.id === exampleId ? res.trainingExample : ex))
@@ -102,24 +104,15 @@ export const ConsoleLearningPage: React.FC = () => {
     }
   };
 
-  if (!authReady) {
+  if (!authReady || !canAccess) {
     return (
-      <div className="min-h-screen bg-[#FAF6F0] flex items-center justify-center text-sm text-[#5A5248]">
-        Loading learning loop…
-      </div>
-    );
-  }
-
-  if (!canAccess) {
-    return (
-      <div className="min-h-screen bg-[#FAF6F0] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-[#E7DEC8] rounded-2xl p-6 shadow-sm">
-          <h1 className="text-lg font-semibold text-[#1B1917]">Guide or admin access required</h1>
-          <p className="text-sm text-[#6B6258] mt-2">
-            Sign in with a guide or admin account to view training examples and guide edits.
-          </p>
-        </div>
-      </div>
+      <ConsoleAuthGate
+        authState={authState}
+        loadingLabel="Loading learning loop…"
+        noAccessDetail="Sign in with a guide or admin account to view training examples and guide edits."
+      >
+        {null}
+      </ConsoleAuthGate>
     );
   }
 
@@ -245,7 +238,7 @@ export const ConsoleLearningPage: React.FC = () => {
                           <span>· Steps completed: {ex.outcome.stepCompletionPct}%</span>
                           <span>· Guide edits: {ex.guideEditedCount}</span>
                         </div>
-                        <p className="text-[11px] text-[#8A8075] mt-1 font-mono">
+                        <p className="text-[11px] text-[#5C5348] mt-1 font-mono">
                           Pack {ex.packId} · Updated {formatIstDateTime(ex.updatedAt)}
                         </p>
                       </div>
@@ -262,7 +255,7 @@ export const ConsoleLearningPage: React.FC = () => {
                           type="button"
                           disabled={promotingId === ex.id}
                           onClick={() => void handlePromote(ex.id)}
-                          className="px-4 py-2 rounded-xl bg-[#B47B34] text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                          className="px-4 py-2 rounded-xl bg-[#7A5119] text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
                         >
                           {promotingId === ex.id
                             ? 'Adding…'
@@ -378,7 +371,7 @@ export const ConsoleLearningPage: React.FC = () => {
                     </span>
                     <span className="text-[#6B6258] font-mono">Pack {ed.packId}</span>
                   </div>
-                  <span className="text-[#786E62]">
+                  <span className="text-[#5C5348]">
                     Edited by <b>{ed.editedBy}</b> · {formatIstDateTime(ed.createdAt)}
                   </span>
                 </div>

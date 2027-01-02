@@ -88,19 +88,18 @@ export const LegalPages: React.FC<LegalPagesProps> = ({page}) => {
                   1. Nature of guidance (important disclaimer)
                 </h2>
                 <p className="text-sm text-[#E4E5F5]">
-                  {BRAND_NAME} provides Vedic astrology timing insights and reflective personal
-                  guidance based on your birth details. It is intended for personal reflection and
-                  planning only.
+                  {BRAND_NAME} gives you Vedic astrology timing windows and personal guidance from
+                  your birth chart. Use it for reflection and planning only.
                   <strong>
                     {' '}
                     It is NOT medical, mental-health, legal, tax, investment, or financial advice.
                   </strong>{' '}
-                  Always consult qualified doctors, counsellors, lawyers, or licensed financial
-                  advisors for health, legal, or monetary decisions.
+                  Always talk to a qualified doctor, counsellor, lawyer, or licensed financial
+                  advisor for health, legal, or money decisions.
                 </p>
                 <p className="text-[13.5px] text-[#B9BBDD]">
                   <em>Hinglish summary:</em> {BRAND_NAME} sirf Vedic jyotish par aadharit personal
-                  timing guidance deta hai — yeh medical, legal ya financial advice nahi hai. Health,
+                  timing guidance deta hai. Yeh medical, legal ya financial advice nahi hai. Health,
                   emergency ya bade financial faislon ke liye hamesha qualified expert se salaah
                   lein.
                 </p>
@@ -177,7 +176,8 @@ export const LegalPages: React.FC<LegalPagesProps> = ({page}) => {
                 </h1>
                 <p className="mt-1.5 text-xs text-[#9EA2CC]">
                   Data Fiduciary: {LEGAL_ENTITY_NAME}
-                  {hasRegisteredAddress ? ` · Address: ${REGISTERED_ADDRESS}` : ''}
+                  {hasRegisteredAddress ? ` · Address: ${REGISTERED_ADDRESS}` : ''} · Last updated:
+                  31 December 2026
                 </p>
               </div>
 
@@ -197,22 +197,46 @@ export const LegalPages: React.FC<LegalPagesProps> = ({page}) => {
                 </h2>
                 <p className="text-sm text-[#E4E5F5]">
                   Your account and birth records are stored encrypted in Google Cloud Firestore in
-                  India (Mumbai region, asia-south1). We never sell your personal data or share it
-                  with ad networks. Before generating text guidance, direct personal identifiers
-                  such as your phone number are stripped.
+                  India (Mumbai region, asia-south1). We never sell your personal data. Before
+                  generating text guidance, direct personal identifiers such as your phone number
+                  are stripped.
                 </p>
                 <p className="text-sm text-[#E4E5F5]">
                   <strong>Cookies &amp; site analytics:</strong> We use essential cookies and
                   privacy-safe analytics (Google Tag and optional session analytics) to understand
                   page performance and improve the experience. All form fields are masked so your
-                  phone number, name, birth details, and questions are never recorded in analytics
-                  or shared with ad networks.
+                  phone number, name, birth details, and questions are never recorded in analytics.
+                </p>
+              </section>
+
+              <section className="grid gap-2" id="meta-pixel">
+                <h2 className="text-base font-semibold text-[#F7B84F]">3. Meta Pixel</h2>
+                <p className="text-sm text-[#E4E5F5]">
+                  We use the Meta Pixel to measure ad performance across page views, sign-ups, and
+                  purchases. This helps us see which ads bring people to {BRAND_NAME} and stop
+                  wasting money on ads that do not work.
+                </p>
+                <p className="text-sm text-[#E4E5F5]">
+                  <strong>What is shared:</strong> the page visited, the event type (such as a page
+                  view, sign-up, or purchase), the purchase amount in INR, and basic device or
+                  browser data that Meta collects. Meta may also set or read cookies in your
+                  browser.
+                </p>
+                <p className="text-sm text-[#E4E5F5]">
+                  <strong>What is never shared:</strong> your birth details (date, time, or place),
+                  your questions, your answers, your name, your phone number, or your email
+                  address. Automatic advanced matching is turned off.
+                </p>
+                <p className="text-sm text-[#E4E5F5]">
+                  <strong>How to opt out:</strong> you can turn off ad measurement in your Meta ad
+                  settings, or block third-party cookies and trackers in your browser privacy
+                  settings at any time.
                 </p>
               </section>
 
               <section className="grid gap-2">
                 <h2 className="text-base font-semibold text-[#F7B84F]">
-                  3. Retention &amp; your DPDP rights (export / permanent deletion)
+                  4. Retention &amp; your DPDP rights (export / permanent deletion)
                 </h2>
                 <p className="text-sm text-[#E4E5F5]">
                   We retain your data only while your account is active or as required by
@@ -227,11 +251,11 @@ export const LegalPages: React.FC<LegalPagesProps> = ({page}) => {
               </section>
 
               <section className="grid gap-2">
-                <h2 className="text-base font-semibold text-[#F7B84F]">4. Grievance Officer</h2>
+                <h2 className="text-base font-semibold text-[#F7B84F]">5. Grievance Officer</h2>
                 <p className="text-sm text-[#E4E5F5]">
                   For privacy requests, consent withdrawal, or grievances under the Digital Personal
                   Data Protection (DPDP) Act, contact our Grievance Officer:{' '}
-                  <strong>Grievance Officer — </strong>
+                  <strong>Grievance Officer: </strong>
                   <SupportEmailLink strong />.
                 </p>
               </section>
@@ -260,9 +284,8 @@ export const LegalPages: React.FC<LegalPagesProps> = ({page}) => {
                   1. Automatic credit refund on failed answers
                 </h2>
                 <p className="text-sm text-[#E4E5F5]">
-                  If a technical error prevents {BRAND_NAME} from delivering your answer, no
-                  question credit is deducted — or any deducted credit is automatically restored to
-                  your balance.
+                  If a technical error stops {BRAND_NAME} from delivering your answer, we do not
+                  deduct a credit, or we put any deducted credit straight back into your balance.
                 </p>
               </section>
 
@@ -271,11 +294,10 @@ export const LegalPages: React.FC<LegalPagesProps> = ({page}) => {
                   2. Unused question packs (2-day refund window)
                 </h2>
                 <p className="text-sm text-[#E4E5F5]">
-                  Unused question packs (where zero credits from the pack have been redeemed) are
-                  eligible for a full refund within 2 days of purchase on request. Once a report
-                  (Yearly or Couple) has been unlocked and viewed, or pack credits have been used,
-                  those items are generally non-refundable except in cases of duplicate charge or
-                  technical defect.
+                  If you buy a question pack and use zero credits, ask us within 2 days for a full
+                  refund. Once you&apos;ve opened a report (Yearly or Couple), or used credits from
+                  a pack, we can&apos;t refund it. If you were charged twice or something broke,
+                  we&apos;ll fix it or refund you.
                 </p>
               </section>
 
@@ -376,7 +398,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({page}) => {
                     Grievance Officer (DPDP / Privacy)
                   </div>
                   <div className="mt-1 text-[14.5px] font-semibold text-[#FBF5E6]">
-                    Grievance Officer — <SupportEmailLink />
+                    Grievance Officer: <SupportEmailLink />
                   </div>
                 </div>
               </div>

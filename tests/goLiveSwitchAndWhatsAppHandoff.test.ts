@@ -43,7 +43,7 @@ import {listAllFunnelEvents, resetSurveysMemoryForTest} from '../api/surveys/ser
 import {issueBetaSessionToken} from '../api/auth/betaSessionToken.ts';
 import {createApiRouter} from '../api/index.ts';
 import {isTestingOpenReportEnabled} from '../api/orders/service.ts';
-import {resetIsolatedTestDbForTest} from '../api/firebaseAdmin.ts';
+import {getAdminDb, resetIsolatedTestDbForTest} from '../api/firebaseAdmin.ts';
 import {
   buildCallWhatsAppBookingMessage,
   buildCallWhatsAppHandoffUrl,
@@ -344,12 +344,12 @@ describe('Go-Live Switch (Part A) & WhatsApp Call Booking Hand-off (Part B)', ()
     expect(pricingHtml).not.toMatch(/20\s*days/i);
 
     const plansHtml = renderToString(
-      React.createElement(AppStoreProvider, null, React.createElement(PlansOverlay))
+      React.createElement(AppStoreProvider, {initialLanguage: 'en'}, React.createElement(PlansOverlay))
     );
     expect(plansHtml).toContain('₹99');
     expect(plansHtml).toContain('₹199');
     expect(plansHtml).toContain('₹499');
-    expect(plansHtml).toContain('Secure checkout via Razorpay');
+    expect(plansHtml).toContain('Paid via Razorpay');
     expect(plansHtml).not.toMatch(/free during beta/i);
     expect(plansHtml).not.toMatch(/nothing is charged/i);
     expect(plansHtml).not.toMatch(/20\s*days/i);
@@ -456,17 +456,20 @@ describe('Go-Live Switch (Part A) & WhatsApp Call Booking Hand-off (Part B)', ()
       dateTimeIst: dtIst,
       topic: sampleCall.question,
       language: sampleCall.language,
+      paymentStatus: 'paid',
+      paymentAmountInr: 1000,
     });
 
     const lines = msg.split('\n');
-    expect(lines).toHaveLength(7);
+    expect(lines).toHaveLength(8);
     expect(lines[0]).toBe('New astrologer call booking');
-    expect(lines[1]).toBe('Name: Aarav Sharma');
-    expect(lines[2]).toBe('Phone: +919876543210');
-    expect(lines[3]).toMatch(/^Date\/Time \(IST\): .*26 Dec.*7:30\s*PM/i);
-    expect(lines[4]).toBe('Topic: Career switch & promotion timing? (2027)');
-    expect(lines[5]).toBe('Language: Hinglish');
-    expect(lines[6]).toBe('Booking ID: call_2026_abc123');
+    expect(lines[1]).toBe('Booking ID: call_2026_abc123');
+    expect(lines[2]).toBe('Payment: Paid INR 1000');
+    expect(lines[3]).toBe('Name: Aarav Sharma');
+    expect(lines[4]).toBe('Phone: +919876543210');
+    expect(lines[5]).toBe('Question: Career switch & promotion timing? (2027)');
+    expect(lines[6]).toMatch(/^Preferred windows \(IST\): .*26 Dec.*7:30\s*PM/i);
+    expect(lines[7]).toBe('Language: Hinglish');
 
     const url = buildCallWhatsAppHandoffUrl(sampleCall);
     expect(url.startsWith('https://wa.me/919180281884?text=')).toBe(true);
@@ -489,30 +492,43 @@ describe('Go-Live Switch (Part A) & WhatsApp Call Booking Hand-off (Part B)', ()
   it('B2: shows Send booking on WhatsApp ONLY after successful booking (never in unsubmitted form) and auto-opens once on mobile', () => {
     // Default unsubmitted GuideTab renders request form — MUST NOT render the hand-off button yet
     const formHtml = renderToString(
-      React.createElement(AppStoreProvider, null, React.createElement(GuideTab))
+      React.createElement(AppStoreProvider, {initialLanguage: 'en'}, React.createElement(GuideTab))
     );
     expect(formHtml).toContain('guide-call-form');
     expect(formHtml).not.toContain('guide-whatsapp-handoff-btn');
-    expect(formHtml).not.toContain('Send booking on WhatsApp');
+    expect(formHtml).not.toContain('Send details on WhatsApp');
 
     // Verify GuideTab source renders guide-whatsapp-handoff-btn inside renderCallStatusCard (post-booking),
     // uses target="_blank" rel="noopener noreferrer", triggers mobile auto-open once via ref guard,
-    // calls markCallWhatsappHandoffShown, and tracks call_whatsapp_handoff_click without window.open
+    // calls markCallWhatsappHandoffShown, and tracks post_booking_whatsapp + call_whatsapp_handoff_click without window.open
     const guideSrc = fs.readFileSync(
       path.join(ROOT, 'src/components/tabs/GuideTab.tsx'),
       'utf8'
     );
     expect(guideSrc).toContain('guide-whatsapp-handoff-btn');
-    expect(guideSrc).toContain('Send booking on WhatsApp');
+    expect(guideSrc).toContain('Send details on WhatsApp');
     expect(guideSrc).toContain('buildCallWhatsAppHandoffUrl');
     expect(guideSrc).toContain('isMobileUserAgent()');
     expect(guideSrc).toContain('autoOpenedCallIdsRef');
-    expect(guideSrc).toContain("api.trackFunnelEvent('call_whatsapp_handoff_click'");
+    expect(guideSrc).toContain("'call_whatsapp_handoff_click'");
+    expect(guideSrc).toContain("'post_booking_whatsapp'");
     expect(guideSrc).toContain('api.markCallWhatsappHandoffShown');
     expect(guideSrc).not.toContain('window.open');
   });
 
   it('B3: records whatsappHandoffShown=true on booking, enforces ownership on /whatsapp-handoff endpoint, and records call_whatsapp_handoff_click analytics', async () => {
+    const db = getAdminDb();
+    await db.collection('entitlements').doc('u_call_owner_1').set({
+      uid: 'u_call_owner_1',
+      clarityPackUnlocked: true,
+      guideCallIncluded: true,
+      product: 'clarity_pack_call',
+      mode: 'LIVE',
+      activeOrderId: 'ord_handoff_1',
+      unlockedAt: '2026-12-23T08:00:00.000Z',
+      updatedAt: '2026-12-23T08:00:00.000Z',
+    });
+
     // Service layer persistence
     const {callRequest} = await createCallRequest({
       uid: 'u_call_owner_1',
@@ -524,6 +540,14 @@ describe('Go-Live Switch (Part A) & WhatsApp Call Booking Hand-off (Part B)', ()
       ],
       language: 'English',
       question: 'Best months for relocation?',
+      birthDetails: {
+        name: 'Priya Verma',
+        dob: '1993-10-08',
+        tob: '09:15',
+        timeUnknown: false,
+        pob: 'Hyderabad, Telangana',
+        gender: 'female',
+      },
     });
     expect(callRequest.whatsappHandoffShown).toBe(true);
 
@@ -545,6 +569,17 @@ describe('Go-Live Switch (Part A) & WhatsApp Call Booking Hand-off (Part B)', ()
     const {baseUrl, close} = await startTempServer(app);
 
     try {
+      await db.collection('entitlements').doc('u_http_call_1').set({
+        uid: 'u_http_call_1',
+        clarityPackUnlocked: true,
+        guideCallIncluded: true,
+        product: 'clarity_pack_call',
+        mode: 'LIVE',
+        activeOrderId: 'ord_handoff_http_1',
+        unlockedAt: '2026-12-23T08:00:00.000Z',
+        updatedAt: '2026-12-23T08:00:00.000Z',
+      });
+
       const ownerToken = issueBetaSessionToken({
         uid: 'u_http_call_1',
         phone: '+919855667788',
@@ -570,6 +605,14 @@ describe('Go-Live Switch (Part A) & WhatsApp Call Booking Hand-off (Part B)', ()
           ],
           language: 'English',
           question: 'When is a supportive period for my career transition?',
+          birthDetails: {
+            name: 'Meera Nair',
+            dob: '1991-01-25',
+            tob: '06:30',
+            timeUnknown: false,
+            pob: 'Kochi, Kerala',
+            gender: 'female',
+          },
         }),
       });
       expect(createRes.status).toBe(200);

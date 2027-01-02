@@ -25,6 +25,9 @@ import {
 import {
   MULTILINGUAL_BANNED_GENERIC_PATTERN,
   buildLanguageInstructionBlock,
+  localizeDateRangeString,
+  localizePlanetNameServer,
+  localizeSignNameServer,
   normalizeLanguage,
 } from './language.ts';
 
@@ -305,34 +308,40 @@ export function formatChartTimingSummaryForGuide(
   let nextSubLabel: string | null = null;
 
   if (brief.currentMainPeriod.lord && brief.currentMainPeriod.lord !== 'Unknown') {
+    const mahaName = localizePlanetNameServer(brief.currentMainPeriod.lord, lang);
+    const mahaUntil = localizeDateRangeString(brief.currentMainPeriod.untilLabel, lang);
     currentMainLabel =
       lang === 'hinglish'
-        ? `Current life period: ${brief.currentMainPeriod.lord}, ${brief.currentMainPeriod.untilLabel} tak`
+        ? `Current life period: ${mahaName}, ${mahaUntil} tak`
         : lang === 'hi'
-          ? `वर्तमान मुख्य अवधि: ${brief.currentMainPeriod.lord}, ${brief.currentMainPeriod.untilLabel} तक`
-          : `Current life period: ${brief.currentMainPeriod.lord}, until ${brief.currentMainPeriod.untilLabel}`;
+          ? `वर्तमान मुख्य अवधि: ${mahaName}, ${mahaUntil} तक`
+          : `Current life period: ${mahaName}, until ${mahaUntil}`;
     lines.push(currentMainLabel);
     if (chartFacts.DASHA_CURRENT_MD) factIds.push('DASHA_CURRENT_MD');
   }
 
   if (brief.currentSubPeriod.lord && brief.currentSubPeriod.lord !== 'Unknown') {
+    const subName = localizePlanetNameServer(brief.currentSubPeriod.lord, lang);
+    const subUntil = localizeDateRangeString(brief.currentSubPeriod.untilLabel, lang);
     currentSubLabel =
       lang === 'hinglish'
-        ? `Current sub-period: ${brief.currentSubPeriod.lord}, ${brief.currentSubPeriod.untilLabel} tak`
+        ? `Current sub-period: ${subName}, ${subUntil} tak`
         : lang === 'hi'
-          ? `वर्तमान उप-अवधि: ${brief.currentSubPeriod.lord}, ${brief.currentSubPeriod.untilLabel} तक`
-          : `Current sub-period: ${brief.currentSubPeriod.lord}, until ${brief.currentSubPeriod.untilLabel}`;
+          ? `वर्तमान उप-अवधि: ${subName}, ${subUntil} तक`
+          : `Current sub-period: ${subName}, until ${subUntil}`;
     lines.push(currentSubLabel);
     if (chartFacts.DASHA_CURRENT_AD) factIds.push('DASHA_CURRENT_AD');
   }
 
   if (brief.nextSubPeriod && brief.nextSubPeriod.lord !== 'Unknown') {
+    const nextName = localizePlanetNameServer(brief.nextSubPeriod.lord, lang);
+    const nextWin = localizeDateRangeString(brief.nextSubPeriod.windowLabel, lang);
     nextSubLabel =
       lang === 'hinglish'
-        ? `Next sub-period: ${brief.nextSubPeriod.lord} (${brief.nextSubPeriod.windowLabel})`
+        ? `Next sub-period: ${nextName} (${nextWin})`
         : lang === 'hi'
-          ? `अगली उप-अवधि: ${brief.nextSubPeriod.lord} (${brief.nextSubPeriod.windowLabel})`
-          : `Next sub-period: ${brief.nextSubPeriod.lord} (${brief.nextSubPeriod.windowLabel})`;
+          ? `अगली उप-अवधि: ${nextName} (${nextWin})`
+          : `Next sub-period: ${nextName} (${nextWin})`;
     lines.push(nextSubLabel);
     if (chartFacts.DASHA_NEXT_AD_1) factIds.push('DASHA_NEXT_AD_1');
   }
@@ -340,23 +349,24 @@ export function formatChartTimingSummaryForGuide(
   const jupTransitSign = chartFacts.TRANSIT_JUPITER_CURRENT_SIGN?.value;
   const jupTransitHouse = chartFacts.TRANSIT_JUPITER_CURRENT_HOUSE?.value;
   if (typeof jupTransitSign === 'string' && jupTransitSign) {
+    const jupSignLoc = localizeSignNameServer(jupTransitSign, lang);
     if (lang === 'hinglish') {
       lines.push(
         typeof jupTransitHouse === 'number'
-          ? `Abhi Jupiter ${jupTransitSign} (aapke chart ka house ${jupTransitHouse}) se guzar raha hai, jo steady growth aur right mentors ko support karta hai.`
-          : `Abhi Jupiter ${jupTransitSign} mein hai, jo steady growth ko support karta hai.`
+          ? `Abhi Jupiter ${jupSignLoc} (aapke chart ka house ${jupTransitHouse}) se guzar raha hai, jo steady growth aur right mentors ko support karta hai.`
+          : `Abhi Jupiter ${jupSignLoc} mein hai, jo steady growth ko support karta hai.`
       );
     } else if (lang === 'hi') {
       lines.push(
         typeof jupTransitHouse === 'number'
-          ? `अभी Jupiter ${jupTransitSign} (आपके चार्ट का भाव ${jupTransitHouse}) में है, जो स्थिर प्रगति और सही मार्गदर्शन का समर्थन करता है।`
-          : `अभी Jupiter ${jupTransitSign} में है, जो स्थिर प्रगति का समर्थन करता है।`
+          ? `अभी गुरु ${jupSignLoc} राशि (आपके चार्ट का भाव ${jupTransitHouse}) में है, जो स्थिर प्रगति और सही मार्गदर्शन का समर्थन करता है।`
+          : `अभी गुरु ${jupSignLoc} राशि में है, जो स्थिर प्रगति का समर्थन करता है।`
       );
     } else {
       lines.push(
         typeof jupTransitHouse === 'number'
-          ? `Jupiter is currently moving through ${jupTransitSign} (house ${jupTransitHouse} in your chart), supporting structured growth and trusted mentors.`
-          : `Jupiter is currently moving through ${jupTransitSign}, supporting structured growth.`
+          ? `Jupiter is currently moving through ${jupSignLoc} (house ${jupTransitHouse} in your chart), supporting structured growth and trusted mentors.`
+          : `Jupiter is currently moving through ${jupSignLoc}, supporting structured growth.`
       );
     }
     factIds.push('TRANSIT_JUPITER_CURRENT_SIGN');
@@ -366,23 +376,24 @@ export function formatChartTimingSummaryForGuide(
   const satTransitSign = chartFacts.TRANSIT_SATURN_CURRENT_SIGN?.value;
   const satTransitHouse = chartFacts.TRANSIT_SATURN_CURRENT_HOUSE?.value;
   if (typeof satTransitSign === 'string' && satTransitSign) {
+    const satSignLoc = localizeSignNameServer(satTransitSign, lang);
     if (lang === 'hinglish') {
       lines.push(
         typeof satTransitHouse === 'number'
-          ? `Abhi Saturn ${satTransitSign} (house ${satTransitHouse}) mein hai, isliye jaldi decision lene ke bajay written terms aur steady pace zaroori hai.`
-          : `Abhi Saturn ${satTransitSign} mein hai, isliye written terms aur steady pace zaroori hai.`
+          ? `Abhi Saturn ${satSignLoc} (house ${satTransitHouse}) mein hai, isliye jaldi decision lene ke bajay written terms aur steady pace zaroori hai.`
+          : `Abhi Saturn ${satSignLoc} mein hai, isliye written terms aur steady pace zaroori hai.`
       );
     } else if (lang === 'hi') {
       lines.push(
         typeof satTransitHouse === 'number'
-          ? `अभी Saturn ${satTransitSign} (भाव ${satTransitHouse}) में है, इसलिए जल्दबाज़ी के बजाय लिखित शर्तें और संतुलित गति बेहतर रहती है।`
-          : `अभी Saturn ${satTransitSign} में है, इसलिए लिखित शर्तें और संतुलित गति बेहतर रहती है।`
+          ? `अभी शनि ${satSignLoc} राशि (भाव ${satTransitHouse}) में है, इसलिए जल्दबाज़ी के बजाय लिखित शर्तें और संतुलित गति बेहतर रहती है।`
+          : `अभी शनि ${satSignLoc} राशि में है, इसलिए लिखित शर्तें और संतुलित गति बेहतर रहती है।`
       );
     } else {
       lines.push(
         typeof satTransitHouse === 'number'
-          ? `Saturn is currently moving through ${satTransitSign} (house ${satTransitHouse} in your chart), asking for verified paperwork and steady pacing over rushed leaps.`
-          : `Saturn is currently moving through ${satTransitSign}, asking for verified terms and steady pacing.`
+          ? `Saturn is currently moving through ${satSignLoc} (house ${satTransitHouse} in your chart), asking for verified paperwork and steady pacing over rushed leaps.`
+          : `Saturn is currently moving through ${satSignLoc}, asking for verified terms and steady pacing.`
       );
     }
     factIds.push('TRANSIT_SATURN_CURRENT_SIGN');
@@ -390,17 +401,18 @@ export function formatChartTimingSummaryForGuide(
   }
 
   if (chartFacts.SADE_SATI_ACTIVE?.value === true) {
+    const moonSignLoc = localizeSignNameServer(brief.moonSign, lang);
     if (lang === 'hinglish') {
       lines.push(
-        `Aapka Moon sign ${brief.moonSign} hai aur Saturn abhi Moon ke paas se guzar raha hai, isliye noise kam karna aur exact numbers check karna aapki energy bachata hai.`
+        `Aapka Moon sign ${moonSignLoc} hai aur Saturn abhi Moon ke paas se guzar raha hai, isliye noise kam karna aur exact numbers check karna aapki energy bachata hai.`
       );
     } else if (lang === 'hi') {
       lines.push(
-        `आपका Moon sign ${brief.moonSign} है और Saturn अभी चंद्रमा के पास से गुज़र रहा है, इसलिए अनावश्यक शोर कम करना और सटीक आंकड़े जांचना आपकी ऊर्जा बचाता है।`
+        `आपकी चंद्र राशि ${moonSignLoc} है और शनि अभी चंद्रमा के पास से गुज़र रहा है, इसलिए अनावश्यक शोर कम करना और सटीक आंकड़े जांचना आपकी ऊर्जा बचाता है।`
       );
     } else {
       lines.push(
-        `Saturn is currently passing close to your ${brief.moonSign} Moon, so cutting noise and checking exact numbers protects your energy.`
+        `Saturn is currently passing close to your ${moonSignLoc} Moon, so cutting noise and checking exact numbers protects your energy.`
       );
     }
     factIds.push('SADE_SATI_ACTIVE');
@@ -480,57 +492,57 @@ IMPORTANT:
   "checkInQuestion": "1 short grounded question to revisit on day 7."
 }`
       : mode === 'ask_astro'
-        ? `OUTPUT FORMAT (Ask Astrological & Timing Layer — JSON ONLY, no markdown fences):
+        ? `OUTPUT FORMAT (Ask Astrological & Timing Layer, JSON ONLY, no markdown fences):
 {
-  "empathyLine": "1 short, warm, natural sentence written specifically for THIS exact question (never a stock opener; vary it to match what they asked).",
-  "timingAnswer": "Direct astrological timing answer to THIS exact question using ONLY the deterministicTiming (current life period, sub-period, and next 12 months of Good/Steady/Careful windows) and chartFacts provided. Include concrete month/date ranges and confidence (High/Medium/Low). If they ask 'when' (e.g. job switch timing), name the best Good window month ranges and one concise line on why. If they ask 'how stable' or outlook, give a clear read for the period and explicitly name the Careful windows to navigate gently.",
-  "basedOnLine": "One plain-language line starting with 'Based on' naming their Moon sign, current life period, and this area's 12-month timing (use simple area names like Career & Work, Money, Love & Family, Peace of Mind, Health; ZERO Sanskrit jargon).",
+  "empathyLine": "1 short, warm, natural sentence written specifically for THIS exact question (never a stock opener like 'Great question' or 'Based on your chart, here are some insights'; vary it to match what they asked).",
+  "timingAnswer": "Direct astrological timing answer to THIS exact question using ONLY the deterministicTiming (current life period, sub-period, and next 12 months of Good/Steady/Careful windows) and chartFacts provided. Include concrete month/date ranges and confidence (High/Medium/Low). If they ask 'when' (e.g. job switch timing), name the best Good window month ranges and one concise line on why. If they ask 'how stable' or outlook, give a clear read for the period and explicitly name the Careful windows to handle gently.",
+  "basedOnLine": "One plain-language line naming their Moon sign, current life period, and this area's 12-month timing (use simple area names like Career & Work, Money, Love & Family, Peace of Mind, Health; ZERO Sanskrit jargon).",
   "factIds": ["1 to 3 exact fact IDs from chartFacts"]
 }
 
 CRITICAL ASTRO-LAYER RULES:
-- Do NOT write or include a practical step / to-do advice — a separate practical coach layer handles that.
-- TOTAL combined word count across empathyLine + timingAnswer + basedOnLine MUST be <= 74 words (aim for 48–68 words).
+- Do NOT write or include a practical step or to-do advice; a separate practical layer handles that.
+- TOTAL combined word count across empathyLine + timingAnswer + basedOnLine MUST be <= 74 words (aim for 48 to 68 words).
 - EVERY field MUST be a complete, natural sentence ending with proper punctuation (., !, ?, or ।). NEVER cut off mid-sentence.
-- NEVER reuse the same opening line across different questions.
+- NEVER reuse the same opening line across different questions, and NEVER open with "Great question" or "Based on your chart, here are some insights".
 - NEVER invent offers, recruiters, bosses, managers, salaries, or deadlines not present in the member's question or context.
-- NEVER mix unrelated short dates onto the life period line — use ONLY the real dates and month ranges in deterministicTiming.`
+- NEVER mix unrelated short dates onto the life period line. Use ONLY the real dates and month ranges in deterministicTiming.`
         : mode === 'ask_practical'
-          ? `OUTPUT FORMAT (Ask Practical Layer — JSON ONLY, no markdown fences):
+          ? `OUTPUT FORMAT (Ask Practical Layer, JSON ONLY, no markdown fences):
 {
-  "practicalStep": "ONE clear, practical, complete sentence (<= 24 words) giving a concrete next step or if-then practical move tailored to THIS exact question and grounded in the practical benchmarks and deterministic timing summary."
+  "practicalStep": "ONE clear, practical, complete sentence (<= 24 words) giving a concrete next step or if-then move for THIS exact question, grounded in the deterministic timing summary."
 }
 
 CRITICAL PRACTICAL-LAYER RULES:
-- NEVER write, alter, or invent astrological facts, zodiac signs, planets, transits, life periods, or timing dates that are not in the provided timing summary — stay strictly on the practical step / if-then guidance.
+- NEVER write, alter, or invent astrological facts, zodiac signs, planets, transits, life periods, or timing dates that are not in the provided timing summary. Stay strictly on the practical step.
 - Keep practicalStep to ONE complete sentence strictly <= 24 words ending with proper punctuation (., !, ?, or ।).
 - NEVER invent offers, recruiters, hiring managers, bosses, salaries, notice periods, or deadlines unless the member explicitly mentioned them in their question or intake.
-- Ground the practicality in the supplied guide examples, ask_bank benchmarks, and top-rated tester learning-loop patterns — zero vague self-help clichés.`
+- Ground the practicality in the supplied guide examples, ask_bank benchmarks, and top-rated learning-loop patterns. Zero vague self-help cliches.`
           : mode === 'ask'
-            ? `OUTPUT FORMAT (Ask Answer — JSON ONLY, no markdown fences):
+            ? `OUTPUT FORMAT (Ask Answer, JSON ONLY, no markdown fences):
 {
-  "empathyLine": "1 short, warm, natural sentence written specifically for THIS exact question (never a stock opener; vary it to match what they asked).",
+  "empathyLine": "1 short, warm, natural sentence written specifically for THIS exact question (never a stock opener like 'Great question'; vary it to match what they asked).",
   "timingAnswer": "Direct answer to THIS exact question using ONLY the deterministicTiming (current life period, sub-period, and next 12 months of Good/Steady/Careful windows) and chartFacts provided. Include concrete month/date ranges and confidence (High/Medium/Low).",
-  "onePracticalStep": "ONE clear, practical, complete sentence tailored to THIS question. NEVER invent offers, recruiters, hiring managers, bosses, salaries, notice periods, or deadlines unless the member explicitly mentioned them in their question or intake.",
-  "basedOnLine": "One plain-language line starting with 'Based on' naming their Moon sign, current life period, and this area's 12-month timing (use simple area names like Career & Work, Money, Love & Family, Peace of Mind, Health; ZERO Sanskrit jargon).",
+  "onePracticalStep": "ONE clear, practical, complete sentence for THIS question. NEVER invent offers, recruiters, hiring managers, bosses, salaries, notice periods, or deadlines unless the member explicitly mentioned them in their question or intake.",
+  "basedOnLine": "One plain-language line naming their Moon sign, current life period, and this area's 12-month timing (use simple area names like Career & Work, Money, Love & Family, Peace of Mind, Health; ZERO Sanskrit jargon).",
   "factIds": ["1 to 3 exact fact IDs from chartFacts"]
 }
 
 CRITICAL ASK QUALITY RULES:
-- TOTAL combined word count across empathyLine + timingAnswer + onePracticalStep + basedOnLine MUST be <= 100 words (aim for 65–90 words).
+- TOTAL combined word count across empathyLine + timingAnswer + onePracticalStep + basedOnLine MUST be <= 100 words (aim for 65 to 90 words).
 - EVERY field MUST be a complete, natural sentence ending with proper punctuation (., !, ?, or ।). NEVER cut off mid-sentence.
 - NEVER reuse the same opening line across different questions.
 - NEVER assume or invent people, offers, recruiters, bosses, managers, salaries, or deadlines that the member did not state in their question or context.`
-            : `OUTPUT FORMAT (Daily Note 'One Small Action' — JSON ONLY, no markdown fences):
+            : `OUTPUT FORMAT (Daily Note 'One Small Action', JSON ONLY, no markdown fences):
 {
-  "action": "One concrete, 10-to-20-minute practical action for today written as a calm Divyantar guide. Must contain a specific script, number to check, person to message, or calendar action tailored to their situation and intake answers. NEVER write or change astrological facts or dates. Max 200 characters. Zero clichés."
+  "action": "One concrete, 10-to-20-minute practical action for today written as a thoughtful human guide. Must contain a specific script, number to check, person to message, or calendar action for their situation and intake answers. NEVER write or change astrological facts or dates. Max 200 characters. Zero cliches."
 }`;
 
-  const safetyRules = `HARD SAFETY, LOGICAL TONE & TERMINOLOGY RULES:
-- Use a logical, data-based tone: give concrete dates/windows and concrete if-then actions (e.g. "If the offer comes before 18 Dec, negotiate written terms; after, wait till Jan") instead of vague advice.
+  const safetyRules = `HARD SAFETY, HUMAN VOICE & TERMINOLOGY RULES:
+- Speak like a thoughtful human astrologer talking directly to one person: give concrete dates/windows and concrete if-then actions (e.g. "If the offer comes before 18 Dec, negotiate written terms; after, wait till Jan") instead of vague advice.
 - NEVER name any astrology system or raw jargon: NO Vedic, Jyotish, Sidereal, Lahiri, Tropical, Western astrology, Vimshottari, Parashari, Jaimini, KP, Ayanamsa, Whole-sign, Nakshatra, Dasha, Mahadasha, Antardasha, Pratyantardasha, Sade Sati, Tara Bala, Chandrashtama, Kundli, Dosha, Manglik, Kaal Sarp, Tarot.
-- Plain sign names (Aquarius, Pisces), planet names (Venus, Jupiter, Saturn), house numbers (1st house..12th house), and birth-star names (e.g. Revati birth star) ARE allowed ONLY when present in chartFacts.
-- If the member asks whether something in their chart is "blocking" them or causing delays/stuckness: answer CALMLY with real-life friction + timing windows + practical steps. NEVER mention doshas, remedies, gemstones, pujas, totkas, evil eye, or fear-based explanations.
+- Plain sign names (Aquarius, Pisces or मेष..मीन in Hindi), planet names (Venus, Jupiter, Saturn or शुक्र, गुरु, शनि in Hindi), house numbers (1st house..12th house), and birth-star names ARE allowed ONLY when present in chartFacts.
+- If the member asks whether something in their chart is "blocking" them or causing delays: answer calmly with real-life friction, timing windows, and practical steps. NEVER mention doshas, remedies, gemstones, pujas, totkas, evil eye, or fear-based explanations.
 - NEVER give medical diagnoses/cures, legal verdicts, stock/crypto picks, death/accident warnings, fear words, blame, caste/religion remarks, or guarantees ("you will", "guaranteed", "destined", "100% pakka").
 - NEVER use generic self-help fluff in ANY language ("trust the process", "believe in yourself", "everything happens for a reason", "stay positive", "the universe", "meant to be", "good vibes", "manifest", "you've got this", "sab theek ho jayega", "kismat mein likha hai", "सब ठीक हो जाएगा", "किस्मत में लिखा है").`;
 

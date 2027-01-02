@@ -1,5 +1,10 @@
 import crypto from 'crypto';
+import type {CallBookingDraft, CallRequestRecord} from '../../src/types/ops.ts';
 import type {BillingItemKey, UserBillingState} from '../../src/types/v2BuildB.ts';
+import {
+  createOrGetCallRequestForVerifiedPayment,
+  validateCallBookingDraft,
+} from '../calls/service.ts';
 import {
   getPaymentProvider,
   getPaymentsMode,
@@ -31,6 +36,7 @@ export interface OrderAttribution {
   landingPath?: string;
   referrerDomain?: string;
   fbclid?: string;
+  gclid?: string;
   utmSource?: string;
   utmMedium?: string;
   utmCampaign?: string;
@@ -72,6 +78,7 @@ export function sanitizeOrderAttribution(raw?: unknown): OrderAttribution | unde
           .slice(0, 80) || undefined
       : undefined;
   const fbclid = cleanToken(src.fbclid, 120);
+  const gclid = cleanToken(src.gclid, 120);
   const utmSource = cleanToken(src.utmSource ?? src.utm_source, 80);
   const utmMedium = cleanToken(src.utmMedium ?? src.utm_medium, 80);
   const utmCampaign = cleanToken(src.utmCampaign ?? src.utm_campaign, 100);
@@ -80,6 +87,7 @@ export function sanitizeOrderAttribution(raw?: unknown): OrderAttribution | unde
     ...(landingPath ? {landingPath} : {}),
     ...(referrerDomain ? {referrerDomain} : {}),
     ...(fbclid ? {fbclid} : {}),
+    ...(gclid ? {gclid} : {}),
     ...(utmSource ? {utmSource} : {}),
     ...(utmMedium ? {utmMedium} : {}),
     ...(utmCampaign ? {utmCampaign} : {}),
@@ -93,7 +101,8 @@ export type RazorpayLaunchProductId =
   | 'pack_3'
   | 'pack_10'
   | 'report_yearly'
-  | 'report_couple';
+  | 'report_couple'
+  | 'session_astrologer';
 
 export type PurchaseProductId =
   | RazorpayLaunchProductId
@@ -108,22 +117,20 @@ export interface RazorpayLaunchProduct {
   amountInr: number;
   amountPaise: number;
   currency: 'INR';
-  kind: 'pack' | 'report';
+  kind: 'pack' | 'report' | 'session';
   credits: number;
   reportType?: 'yearly' | 'couple';
 }
 
 /**
  * Single server-authoritative launch catalog for Razorpay one-time payments.
- * Client NEVER supplies an amount — only productId (plus optional personId/partnerId).
- * Subscriptions (sub_plus, sub_family, addon_extra_member) and astrologer calls are
- * intentionally excluded until Razorpay Subscriptions / paid sessions are enabled.
+ * Client NEVER supplies an amount - only productId (plus optional personId/partnerId/callBookingDraft).
  */
 export const RAZORPAY_LAUNCH_PRODUCTS: Record<RazorpayLaunchProductId, RazorpayLaunchProduct> = {
   pack_1: {
     productId: 'pack_1',
     title: '1 Question',
-    description: 'Divyantar — 1 Question Credit',
+    description: 'Divyantar - 1 Question Credit',
     amountInr: 99,
     amountPaise: 9900,
     currency: 'INR',
@@ -133,7 +140,7 @@ export const RAZORPAY_LAUNCH_PRODUCTS: Record<RazorpayLaunchProductId, RazorpayL
   pack_3: {
     productId: 'pack_3',
     title: '3 Questions Pack',
-    description: 'Divyantar — 3 Questions Pack',
+    description: 'Divyantar - 3 Questions Pack',
     amountInr: 199,
     amountPaise: 19900,
     currency: 'INR',
@@ -143,7 +150,7 @@ export const RAZORPAY_LAUNCH_PRODUCTS: Record<RazorpayLaunchProductId, RazorpayL
   pack_10: {
     productId: 'pack_10',
     title: '10 Questions Pack',
-    description: 'Divyantar — 10 Questions Pack',
+    description: 'Divyantar - 10 Questions Pack',
     amountInr: 499,
     amountPaise: 49900,
     currency: 'INR',
@@ -153,7 +160,7 @@ export const RAZORPAY_LAUNCH_PRODUCTS: Record<RazorpayLaunchProductId, RazorpayL
   report_yearly: {
     productId: 'report_yearly',
     title: 'Yearly Report',
-    description: 'Divyantar — Full 12-Month Yearly Report',
+    description: 'Divyantar - Full 12-Month Yearly Report',
     amountInr: 399,
     amountPaise: 39900,
     currency: 'INR',
@@ -164,13 +171,23 @@ export const RAZORPAY_LAUNCH_PRODUCTS: Record<RazorpayLaunchProductId, RazorpayL
   report_couple: {
     productId: 'report_couple',
     title: 'Couple Report',
-    description: 'Divyantar — Full Couple Compatibility Report',
+    description: 'Divyantar - Full Couple Compatibility Report',
     amountInr: 499,
     amountPaise: 49900,
     currency: 'INR',
     kind: 'report',
     credits: 0,
     reportType: 'couple',
+  },
+  session_astrologer: {
+    productId: 'session_astrologer',
+    title: 'Astrologer Call (30 min)',
+    description: 'Divyantar - 30-Minute Astrologer Call',
+    amountInr: 1000,
+    amountPaise: 100000,
+    currency: 'INR',
+    kind: 'session',
+    credits: 0,
   },
 };
 
@@ -197,6 +214,8 @@ export interface PurchaseDoc {
   mode: 'test' | 'live';
   personId?: string;
   partnerId?: string;
+  callBookingDraft?: CallBookingDraft;
+  callRequestId?: string | null;
   grantedCredits?: number;
   grantSource?: 'verify' | 'webhook';
   attribution?: OrderAttribution;
@@ -246,6 +265,7 @@ export interface RazorpayApiClient {
     notes: Record<string, string>;
   }): Promise<RazorpayApiOrderResponse>;
   fetchPayment(paymentId: string): Promise<RazorpayApiPaymentResponse>;
+  fetchOrder?(orderId: string): Promise<RazorpayApiOrderResponse>;
 }
 
 export class RazorpayHttpError extends Error {
@@ -662,6 +682,55 @@ function getRazorpayApiClient(context?: {uid?: string | null}): RazorpayApiClien
       }
       return (await response.json()) as RazorpayApiPaymentResponse;
     },
+    async fetchOrder(orderId) {
+      const encodedId = encodeURIComponent(orderId);
+      let response: Response;
+      try {
+        response = await fetchFn(`https://api.razorpay.com/v1/orders/${encodedId}`, {
+          method: 'GET',
+          headers: {
+            Authorization: authHeader,
+            Accept: 'application/json',
+          },
+          signal: AbortSignal.timeout(15_000),
+        });
+      } catch (networkErr) {
+        const parsed: RazorpayParsedError = {
+          code: networkErr instanceof Error && networkErr.name ? networkErr.name : 'NETWORK_ERROR',
+          description:
+            networkErr instanceof Error ? networkErr.message.slice(0, 200) : 'Network failure',
+          field: null,
+          reason: 'network_or_timeout',
+        };
+        await recordRazorpayApiFailure({
+          operation: 'verify',
+          route: '/api/billing/razorpay/verify',
+          httpStatus: null,
+          error: parsed,
+          keyMode: mode,
+          keyIdPrefix: diagnostics.keyIdPrefix,
+          uid: context?.uid,
+        });
+        throw new RazorpayHttpError(502, 'RAZORPAY_UNAVAILABLE', 'Payment service unavailable');
+      }
+
+      if (!response.ok) {
+        const rawErr = await response.text().catch(() => '');
+        const parsed = parseRazorpayErrorBody(rawErr);
+        await recordRazorpayApiFailure({
+          operation: 'verify',
+          route: '/api/billing/razorpay/verify',
+          httpStatus: response.status,
+          error: parsed,
+          keyMode: mode,
+          keyIdPrefix: diagnostics.keyIdPrefix,
+          uid: context?.uid,
+        });
+        const mapped = classifyRazorpayRejection(response.status, parsed);
+        throw new RazorpayHttpError(502, mapped.code, mapped.clientMessage);
+      }
+      return (await response.json()) as RazorpayApiOrderResponse;
+    },
   };
 }
 
@@ -896,6 +965,7 @@ export async function createRazorpayOrderForUser(params: {
   productId: unknown;
   personId?: string;
   partnerId?: string;
+  callBookingDraft?: unknown;
   attribution?: OrderAttribution;
 }): Promise<RazorpayOrderCreateResult> {
   if (!isRazorpayLaunchProductId(params.productId)) {
@@ -905,6 +975,36 @@ export async function createRazorpayOrderForUser(params: {
       'This product is not available for one-time checkout.'
     );
   }
+
+  let validatedCallDraft: CallBookingDraft | undefined;
+  if (params.productId === 'session_astrologer') {
+    if (!params.callBookingDraft || typeof params.callBookingDraft !== 'object') {
+      throw new RazorpayHttpError(
+        400,
+        'CALL_BOOKING_DRAFT_REQUIRED',
+        'Please choose preferred time windows and enter your question before paying.'
+      );
+    }
+    try {
+      const rawDraft = params.callBookingDraft as Record<string, unknown>;
+      validatedCallDraft = validateCallBookingDraft({
+        windows: rawDraft.windows,
+        language: rawDraft.language,
+        question: rawDraft.question,
+        topic: rawDraft.topic,
+        birthDetails: rawDraft.birthDetails,
+        userName: rawDraft.userName,
+        packId: rawDraft.packId,
+      });
+    } catch (err) {
+      throw new RazorpayHttpError(
+        400,
+        'INVALID_CALL_BOOKING_DRAFT',
+        err instanceof Error ? err.message : 'Please complete your call booking details first.'
+      );
+    }
+  }
+
   if (getPaymentProvider() !== 'razorpay') {
     throw new RazorpayHttpError(
       403,
@@ -1018,6 +1118,7 @@ export async function createRazorpayOrderForUser(params: {
     mode,
     ...(cleanPersonId ? {personId: cleanPersonId} : {}),
     ...(cleanPartnerId ? {partnerId: cleanPartnerId} : {}),
+    ...(validatedCallDraft ? {callBookingDraft: validatedCallDraft} : {}),
     ...(cleanAttribution ? {attribution: cleanAttribution} : {}),
     createdAt: nowIso,
     updatedAt: nowIso,
@@ -1127,6 +1228,17 @@ export async function grantEntitlementForPurchaseTx(params: {
     } else if (product.reportType === 'couple') {
       nextState.unlockedReports.couple = true;
       nextState.purchasedReports = {...(nextState.purchasedReports ?? {}), couple: true};
+    } else if (product.kind === 'session') {
+      nextState.bookings = [
+        {
+          id: purchase.purchaseId,
+          itemKey: purchase.productId as BillingItemKey,
+          label: product.title,
+          priceInr: product.amountInr,
+          purchasedAt: nowIso,
+        },
+        ...nextState.bookings.filter((b) => b.id !== purchase.purchaseId),
+      ].slice(0, 20);
     }
 
     nextState.purchases = [
@@ -1190,6 +1302,7 @@ export async function verifyRazorpayPaymentForUser(params: {
   alreadyGranted: boolean;
   purchase: PurchaseDoc;
   state: UserBillingState;
+  callRequest?: CallRequestRecord | null;
   message: string;
   metaEventId: string;
 }> {
@@ -1238,12 +1351,30 @@ export async function verifyRazorpayPaymentForUser(params: {
       razorpayPaymentId: purchase.razorpayPaymentId || paymentId,
       source: 'verify',
     });
+    let callRequest: CallRequestRecord | null = null;
+    if (res.purchase.productId === 'session_astrologer' && res.purchase.callBookingDraft) {
+      const created = await createOrGetCallRequestForVerifiedPayment({
+        uid: res.purchase.uid,
+        purchaseId: res.purchase.purchaseId,
+        razorpayOrderId: res.purchase.razorpayOrderId,
+        razorpayPaymentId: res.purchase.razorpayPaymentId || paymentId,
+        amountInr: res.purchase.amountInr,
+        productKey: res.purchase.productId,
+        callBookingDraft: res.purchase.callBookingDraft,
+      });
+      callRequest = created.callRequest;
+      res.purchase.callRequestId = callRequest.id;
+    }
     return {
       ok: true,
       alreadyGranted: true,
       purchase: res.purchase,
       state: res.state,
-      message: `${purchase.productTitle} is already active on your account.`,
+      ...(callRequest ? {callRequest} : {}),
+      message:
+        res.purchase.productId === 'session_astrologer'
+          ? 'Payment received. Your astrologer call request is confirmed.'
+          : `${purchase.productTitle} is already active on your account.`,
       metaEventId,
     };
   }
@@ -1264,12 +1395,43 @@ export async function verifyRazorpayPaymentForUser(params: {
       `Payment is not completed (status: ${rzPayment.status}).`
     );
   }
+  if (typeof client.fetchOrder === 'function') {
+    const rzOrder = await client.fetchOrder(orderId);
+    if (rzOrder.id !== orderId) {
+      throw new RazorpayHttpError(400, 'ORDER_ID_MISMATCH', 'Payment order mismatch.');
+    }
+    if (rzOrder.amount !== purchase.amountPaise || rzOrder.currency !== purchase.currency) {
+      throw new RazorpayHttpError(400, 'PAYMENT_AMOUNT_MISMATCH', 'Order amount mismatch.');
+    }
+    if (rzOrder.status && rzOrder.status !== 'paid' && rzPayment.status !== 'captured') {
+      throw new RazorpayHttpError(
+        400,
+        'PAYMENT_NOT_CAPTURED',
+        `Order is not paid yet (status: ${rzOrder.status}).`
+      );
+    }
+  }
 
   const granted = await grantEntitlementForPurchaseTx({
     purchaseId: purchase.purchaseId,
     razorpayPaymentId: paymentId,
     source: 'verify',
   });
+
+  let callRequest: CallRequestRecord | null = null;
+  if (granted.purchase.productId === 'session_astrologer' && granted.purchase.callBookingDraft) {
+    const created = await createOrGetCallRequestForVerifiedPayment({
+      uid: granted.purchase.uid,
+      purchaseId: granted.purchase.purchaseId,
+      razorpayOrderId: granted.purchase.razorpayOrderId,
+      razorpayPaymentId: granted.purchase.razorpayPaymentId || paymentId,
+      amountInr: granted.purchase.amountInr,
+      productKey: granted.purchase.productId,
+      callBookingDraft: granted.purchase.callBookingDraft,
+    });
+    callRequest = created.callRequest;
+    granted.purchase.callRequestId = callRequest.id;
+  }
 
   if (!granted.purchase.metaCapiSentAt) {
     const capiRes = await sendMetaCapiConversionEvent({
@@ -1295,13 +1457,16 @@ export async function verifyRazorpayPaymentForUser(params: {
   const message =
     product?.kind === 'pack'
       ? `${product.credits} question credit${product.credits === 1 ? '' : 's'} added to your account.`
-      : `${product?.title ?? purchase.productTitle} unlocked.`;
+      : product?.kind === 'session'
+        ? 'Payment received. Your astrologer call request is confirmed.'
+        : `${product?.title ?? purchase.productTitle} unlocked.`;
 
   return {
     ok: true,
     alreadyGranted: granted.alreadyPaid,
     purchase: granted.purchase,
     state: granted.state,
+    ...(callRequest ? {callRequest} : {}),
     message,
     metaEventId,
   };
@@ -1438,6 +1603,20 @@ export async function processRazorpayWebhook(params: {
               razorpayPaymentId: effectivePayId,
               source: 'webhook',
             });
+            if (
+              granted.purchase.productId === 'session_astrologer' &&
+              granted.purchase.callBookingDraft
+            ) {
+              await createOrGetCallRequestForVerifiedPayment({
+                uid: granted.purchase.uid,
+                purchaseId: granted.purchase.purchaseId,
+                razorpayOrderId: granted.purchase.razorpayOrderId,
+                razorpayPaymentId: granted.purchase.razorpayPaymentId || effectivePayId,
+                amountInr: granted.purchase.amountInr,
+                productKey: granted.purchase.productId,
+                callBookingDraft: granted.purchase.callBookingDraft,
+              });
+            }
             if (!granted.purchase.metaCapiSentAt) {
               const metaEventId =
                 granted.purchase.metaEventId || buildMetaPurchaseEventId(effectivePayId);
@@ -1637,6 +1816,7 @@ export interface ClientPurchaseSummary {
   razorpayPaymentId: string | null;
   razorpayRefundId: string | null;
   razorpaySubscriptionId?: string | null;
+  callRequestId?: string | null;
   kind?: 'one_time' | 'subscription';
   mode: 'test' | 'live';
   createdAt: string;
@@ -1657,6 +1837,7 @@ function toClientPurchaseSummary(doc: PurchaseDoc): ClientPurchaseSummary {
     razorpayPaymentId: doc.razorpayPaymentId ?? null,
     razorpayRefundId: doc.razorpayRefundId ?? null,
     razorpaySubscriptionId: doc.razorpaySubscriptionId ?? null,
+    callRequestId: doc.callRequestId ?? null,
     kind: doc.kind ?? 'one_time',
     mode: doc.mode,
     createdAt: doc.createdAt,

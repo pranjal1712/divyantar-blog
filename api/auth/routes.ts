@@ -35,11 +35,19 @@ import {
 import {invalidateServerSessionCachesForUser} from '../console/service.ts';
 import {getUserProfileAdmin} from '../onboarding/service.ts';
 import {getQaFallbacksCountToday} from '../ask/fallbackMatcher.ts';
+import {getAdminDb} from '../firebaseAdmin.ts';
+import {resolveCanonicalUserDocForLogin} from './attributionServer.ts';
 import {deriveStablePhoneUid, getAuthMode, performFixedCodeLogin} from './fixedCode.ts';
 import {
   checkOtpSendEligibility,
   exchangeFirebasePhoneIdToken,
 } from './firebasePhoneService.ts';
+import {
+  isMsg91Enabled,
+  resendMsg91Otp,
+  sendMsg91Otp,
+  verifyMsg91OtpAndSignIn,
+} from './msg91Service.ts';
 
 const APP_VERSION = process.env.npm_package_version || process.env.K_REVISION || '1.0.0';
 
@@ -169,6 +177,7 @@ export function createAuthAndHealthRouter(): Router {
       subscriptionsEnabled: isSubscriptionsEnabled(),
       smsAllowedCountries: getSmsAllowedCountries(),
       allowedAuthDomains,
+      msg91Enabled: isMsg91Enabled(),
       publicBaseUrl: getPublicBaseUrl(req) || undefined,
     });
   });
@@ -221,9 +230,16 @@ export function createAuthAndHealthRouter(): Router {
       unknown
     >;
     const idToken = typeof body.idToken === 'string' ? body.idToken : '';
+    const visitorKey = typeof body.visitorKey === 'string' ? body.visitorKey : null;
     const result = await exchangeFirebasePhoneIdToken({
       idToken,
       hostHeader: resolveHostHeader(req),
+      visitorKey,
+      firstTouch: body.firstTouch ?? body.firstTouchAttribution,
+      lastTouch: body.lastTouch ?? body.lastTouchAttribution,
+      attribution: body.attribution,
+      cookieHeader: typeof req.headers.cookie === 'string' ? req.headers.cookie : null,
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
     });
     recordLatency('signin', Date.now() - t0);
 
@@ -242,10 +258,179 @@ export function createAuthAndHealthRouter(): Router {
       phone: result.phone,
       normalizedPhone: result.phone,
       preservedExistingUser: result.preservedExistingUser,
+      isNewUser: result.isNewUser,
       sessionToken: result.sessionToken,
       ...(result.customToken ? {customToken: result.customToken} : {}),
       isAdmin: result.isAdmin,
       isGuide: result.isGuide,
+      testingOpenReport: isTestingOpenReportEnabled(),
+    });
+  });
+
+  /**
+   * POST /api/auth/msg91/send
+   * Primary Indian (+91) OTP delivery via MSG91 SendOTP v5 (6 digits, 10-min expiry).
+   * Enforces Indian mobile validation, 30s cooldown, hourly/daily phone/IP/device limits,
+   * and global daily cap; returns {fallbackToFirebase: true} on MSG91 error/timeout/cap.
+   */
+  router.post('/auth/msg91/send', async (req, res) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+      string,
+      unknown
+    >;
+    const rawPhone = typeof body.phone === 'string' ? body.phone : '';
+    const language = typeof body.language === 'string' ? body.language : undefined;
+    const headerDeviceId =
+      typeof req.headers['x-device-id'] === 'string' ? req.headers['x-device-id'] : undefined;
+    const deviceId =
+      (typeof body.deviceId === 'string' ? body.deviceId : undefined) ||
+      headerDeviceId ||
+      (typeof body.visitorKey === 'string' ? body.visitorKey : undefined);
+
+    const result = await sendMsg91Otp({
+      phone: rawPhone,
+      clientIp: resolveClientIp(req),
+      deviceId,
+      hostHeader: resolveHostHeader(req),
+      language,
+    });
+
+    if (!result.ok) {
+      if (result.retryAfterSec) {
+        res.setHeader('Retry-After', String(result.retryAfterSec));
+      }
+      res.status(result.statusCode).json({
+        ok: false,
+        code: result.code,
+        error: result.error,
+        ...(result.fallbackToFirebase ? {fallbackToFirebase: true} : {}),
+        ...(result.fallbackReason ? {fallbackReason: result.fallbackReason} : {}),
+        ...(result.retryAfterSec ? {retryAfterSec: result.retryAfterSec} : {}),
+        ...(result.normalizedPhone ? {normalizedPhone: result.normalizedPhone} : {}),
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      flow: result.flow,
+      provider: result.provider,
+      normalizedPhone: result.normalizedPhone,
+      cooldownSec: result.cooldownSec,
+    });
+  });
+
+  /**
+   * POST /api/auth/msg91/resend
+   * Resends SMS OTP via MSG91 SendOTP v5 retry (retrytype=text).
+   * Enforces 30s cooldown and max 3 resends per number per 15 minutes.
+   */
+  router.post('/auth/msg91/resend', async (req, res) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+      string,
+      unknown
+    >;
+    const rawPhone = typeof body.phone === 'string' ? body.phone : '';
+    const language = typeof body.language === 'string' ? body.language : undefined;
+    const headerDeviceId =
+      typeof req.headers['x-device-id'] === 'string' ? req.headers['x-device-id'] : undefined;
+    const deviceId =
+      (typeof body.deviceId === 'string' ? body.deviceId : undefined) ||
+      headerDeviceId ||
+      (typeof body.visitorKey === 'string' ? body.visitorKey : undefined);
+
+    const result = await resendMsg91Otp({
+      phone: rawPhone,
+      clientIp: resolveClientIp(req),
+      deviceId,
+      hostHeader: resolveHostHeader(req),
+      language,
+    });
+
+    if (!result.ok) {
+      if (result.retryAfterSec) {
+        res.setHeader('Retry-After', String(result.retryAfterSec));
+      }
+      res.status(result.statusCode).json({
+        ok: false,
+        code: result.code,
+        error: result.error,
+        ...(result.fallbackToFirebase ? {fallbackToFirebase: true} : {}),
+        ...(result.fallbackReason ? {fallbackReason: result.fallbackReason} : {}),
+        ...(result.retryAfterSec ? {retryAfterSec: result.retryAfterSec} : {}),
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      provider: result.provider,
+      normalizedPhone: result.normalizedPhone,
+      cooldownSec: result.cooldownSec,
+    });
+  });
+
+  /**
+   * POST /api/auth/msg91/verify
+   * Verifies the 6-digit OTP via MSG91, resolves the person's existing canonical Firebase UID
+   * (zero duplicate accounts), persists first-touch/last-touch attribution, and returns a
+   * Firebase custom token + signed session token.
+   */
+  router.post('/auth/msg91/verify', async (req, res) => {
+    const t0 = Date.now();
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+      string,
+      unknown
+    >;
+    const rawPhone = typeof body.phone === 'string' ? body.phone : '';
+    const rawOtp = typeof body.otp === 'string' ? body.otp : typeof body.code === 'string' ? body.code : '';
+    const language = typeof body.language === 'string' ? body.language : undefined;
+    const visitorKey = typeof body.visitorKey === 'string' ? body.visitorKey : null;
+
+    const result = await verifyMsg91OtpAndSignIn({
+      phone: rawPhone,
+      otp: rawOtp,
+      hostHeader: resolveHostHeader(req),
+      language,
+      visitorKey,
+      firstTouch: body.firstTouch ?? body.firstTouchAttribution,
+      lastTouch: body.lastTouch ?? body.lastTouchAttribution,
+      attribution: body.attribution,
+      cookieHeader: typeof req.headers.cookie === 'string' ? req.headers.cookie : null,
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
+    });
+
+    recordLatency('signin', Date.now() - t0);
+
+    if (!result.ok) {
+      if (result.retryAfterSec) {
+        res.setHeader('Retry-After', String(result.retryAfterSec));
+      }
+      res.status(result.statusCode).json({
+        ok: false,
+        code: result.code,
+        error: result.error,
+        ...(result.retryAfterSec ? {retryAfterSec: result.retryAfterSec} : {}),
+        ...(typeof result.attemptsRemaining === 'number'
+          ? {attemptsRemaining: result.attemptsRemaining}
+          : {}),
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      uid: result.uid,
+      phone: result.phone,
+      normalizedPhone: result.normalizedPhone,
+      preservedExistingUser: result.preservedExistingUser,
+      isNewUser: result.isNewUser,
+      sessionToken: result.sessionToken,
+      ...(result.customToken ? {customToken: result.customToken} : {}),
+      sessionMode: result.sessionMode,
+      isAdmin: result.isAdmin,
+      isGuide: result.isGuide,
+      provider: result.provider,
       testingOpenReport: isTestingOpenReportEnabled(),
     });
   });
@@ -267,11 +452,18 @@ export function createAuthAndHealthRouter(): Router {
     const hostHeader = resolveHostHeader(req);
     const clientIp = resolveClientIp(req);
 
+    const visitorKey = typeof body.visitorKey === 'string' ? body.visitorKey : null;
     const result = await performFixedCodeLogin({
       phone: rawPhone,
       code: rawCode,
       clientIp,
       hostHeader,
+      visitorKey,
+      firstTouch: body.firstTouch ?? body.firstTouchAttribution,
+      lastTouch: body.lastTouch ?? body.lastTouchAttribution,
+      attribution: body.attribution,
+      cookieHeader: typeof req.headers.cookie === 'string' ? req.headers.cookie : null,
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
     });
 
     recordLatency('signin', Date.now() - t0);
@@ -296,6 +488,7 @@ export function createAuthAndHealthRouter(): Router {
       sessionMode: result.sessionMode,
       uid: result.uid,
       normalizedPhone: result.normalizedPhone,
+      isNewUser: result.isNewUser,
       isAdmin: result.isAdmin,
       isGuide: result.isGuide,
       testingOpenReport: isTestingOpenReportEnabled(),
@@ -347,8 +540,18 @@ export function createAuthAndHealthRouter(): Router {
     let accountExists = false;
     try {
       const derivedUid = deriveStablePhoneUid(check.normalizedPhone);
-      const existing = await getUserProfileAdmin(derivedUid);
-      accountExists = Boolean(existing && (existing.onboardingCompleted || existing.createdAt));
+      const resolved = await resolveCanonicalUserDocForLogin(getAdminDb(), {
+        normalizedPhone: check.normalizedPhone,
+        stableUid: derivedUid,
+      });
+      if (resolved.preservedExistingUser && resolved.existingData) {
+        accountExists = Boolean(
+          resolved.existingData.onboardingCompleted || resolved.existingData.createdAt
+        );
+      } else {
+        const existing = await getUserProfileAdmin(derivedUid);
+        accountExists = Boolean(existing && (existing.onboardingCompleted || existing.createdAt));
+      }
     } catch {
       accountExists = false;
     }

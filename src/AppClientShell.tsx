@@ -138,6 +138,8 @@ const InnerAppShell: React.FC<AppClientShellProps> = ({
     };
   }, []);
 
+  const initialAppPageViewSyncedRef = useRef(false);
+
   useEffect(() => {
     if (viewRef.current) {
       viewRef.current.scrollTop = 0;
@@ -149,7 +151,9 @@ const InnerAppShell: React.FC<AppClientShellProps> = ({
           : enteredAppFlow || pathname !== ''
             ? `${pathname || '/app'}/${state.screen}`
             : '/';
-      trackPageView(virtualPath);
+      const isInitialHydration = !initialAppPageViewSyncedRef.current;
+      initialAppPageViewSyncedRef.current = true;
+      trackPageView(virtualPath, undefined, {skipInitialMetaDuplicate: isInitialHydration});
     }
   }, [state.authReady, state.screen, state.tab, enteredAppFlow, pathname]);
 

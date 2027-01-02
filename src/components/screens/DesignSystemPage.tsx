@@ -3,7 +3,7 @@ import {BRAND_NAME} from '../../../config/brand';
 import {CLIENT_PILLARS} from '../../lib/pillars';
 import {useThemeMode} from '../../lib/theme';
 import type {PillarKey, PillarRatingsMap} from '../../types/compass';
-import {useConsoleAuth} from '../console/ConsoleLayout';
+import {ConsoleAuthGate, useConsoleAuth} from '../console/ConsoleAuthGate';
 import {
   CompassShareCard,
   CompassTimeRibbonArt,
@@ -35,7 +35,8 @@ const PIGMENT_NAMES: Record<PillarKey, string> = {
 };
 
 export const DesignSystemPage: React.FC = () => {
-  const {authReady, canAccess} = useConsoleAuth();
+  const authState = useConsoleAuth();
+  const {authReady, canAccess} = authState;
   const {mode, toggleMode} = useThemeMode();
   const [sampleRatings, setSampleRatings] = useState<PillarRatingsMap>({
     dharma: 4,
@@ -46,48 +47,15 @@ export const DesignSystemPage: React.FC = () => {
   });
   const [copiedMsg, setCopiedMsg] = useState('');
 
-  if (!authReady) {
+  if (!authReady || !canAccess) {
     return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'grid',
-          placeItems: 'center',
-          background: 'var(--bg)',
-          color: 'var(--mut)',
-          fontSize: '14px',
-        }}
+      <ConsoleAuthGate
+        authState={authState}
+        loadingLabel="Loading design system…"
+        noAccessDetail="Sign in with a guide, astrologer, admin, or owner account to view the design system."
       >
-        Loading design system…
-      </div>
-    );
-  }
-
-  if (!canAccess) {
-    return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'grid',
-          placeItems: 'center',
-          background: 'var(--bg)',
-          padding: '24px',
-        }}
-      >
-        <div className="card" style={{maxWidth: '420px', width: '100%'}}>
-          <div className="lbl2">Divyantar Design System</div>
-          <h1 className="big" style={{marginTop: '6px'}}>
-            Admin or guide access required
-          </h1>
-          <p className="cs" style={{marginTop: '8px'}}>
-            Sign in with a guide or admin account to view the Ink &amp; Daylight token and component
-            reference.
-          </p>
-          <a href="/" className="btn" style={{marginTop: '16px', textDecoration: 'none'}}>
-            Return to app
-          </a>
-        </div>
-      </div>
+        {null}
+      </ConsoleAuthGate>
     );
   }
 
@@ -481,7 +449,7 @@ export const DesignSystemPage: React.FC = () => {
               strength="steady"
               userRating={sampleRatings.swasthya}
               headline="Steady recovery rhythm when sleep stays predictable"
-              guidance="A consistent wind-down hour does more for decision clarity this month than adding extra hours at the desk."
+              guidance="A consistent wind-down hour does more for clear thinking this month than adding extra hours at the desk."
             />
           </div>
 

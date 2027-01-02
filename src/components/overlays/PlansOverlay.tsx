@@ -2,9 +2,10 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {trackAnalyticsEvent} from '../../lib/analytics';
 import {api} from '../../lib/api';
 import {formatAskCreditsLeft, getAskCreditStatus} from '../../lib/askProfileHelpers';
+import {formatTemplate, getAppCopy} from '../../lib/i18n';
+import {BILLING_CATALOG_ITEMS, getLocalizedBillingCatalogItem} from '../../lib/pricingCatalog';
 import {useAppStore} from '../../store/useAppStore';
 import type {BillingCatalogItem, BillingItemKey} from '../../types/v2BuildB';
-import {BILLING_CATALOG_ITEMS} from '../../lib/pricingCatalog';
 import {OverlayTopBar} from './OverlayTopBar';
 
 type PlansTabKey = 'sawaal' | 'reports' | 'parivaar';
@@ -27,12 +28,10 @@ export const PlansOverlay: React.FC = () => {
   } = useAppStore();
 
   const lang = state.language ?? 'en';
-  const isHi = lang === 'hi';
-  const isHinglish = lang === 'hinglish';
+  const copy = getAppCopy(lang);
   const [activeTab, setActiveTab] = useState<PlansTabKey>(state.plansInitialTab || 'sawaal');
   const [busyKey, setBusyKey] = useState<BillingItemKey | null>(null);
   const [welcomePlan, setWelcomePlan] = useState<'plus' | 'family' | null>(null);
-  const [paywallMode, setPaywallMode] = useState<'beta' | 'live'>('live');
   const [configSubsEnabled, setConfigSubsEnabled] = useState<boolean>(true);
   const catalog = state.billingCatalog;
 
@@ -40,7 +39,6 @@ export const PlansOverlay: React.FC = () => {
     typeof catalog?.subscriptionsEnabled === 'boolean'
       ? catalog.subscriptionsEnabled
       : configSubsEnabled;
-  const effectivePaywallMode = catalog?.paywallMode ?? paywallMode;
   const useRazorpayCheckout = Boolean(catalog?.useRazorpayCheckout);
   const showTestModeBadge = Boolean(catalog?.showTestModeBadge);
 
@@ -54,9 +52,6 @@ export const PlansOverlay: React.FC = () => {
     void api
       .getAuthConfig()
       .then((cfg) => {
-        if (cfg.paywallMode === 'beta' || cfg.paywallMode === 'live') {
-          setPaywallMode(cfg.paywallMode);
-        }
         if (typeof cfg.subscriptionsEnabled === 'boolean') {
           setConfigSubsEnabled(cfg.subscriptionsEnabled);
         }
@@ -84,13 +79,10 @@ export const PlansOverlay: React.FC = () => {
     if (!res.ok) return;
 
     if (!useRazorpayCheckout) {
-      showToast(
-        isHi ? 'अनलॉक हो गया।' : isHinglish ? 'Unlock ho gaya.' : 'Unlocked.'
-      );
+      showToast(copy.plansUnlockedToast);
     }
     void refreshFamilyOverview().catch(() => {});
 
-    // Post-payment Welcome screen for Plus / Family subscriptions
     if (
       itemKey === 'sub_plus' ||
       itemKey === 'sub_family' ||
@@ -162,58 +154,52 @@ export const PlansOverlay: React.FC = () => {
         ...(catalog?.subscriptions ?? []),
         ...(catalog?.reportsAndSessions ?? []),
       ];
-      return all.find((x) => x.key === key) ?? FALLBACK_CATALOG_ITEMS[key];
+      const raw = all.find((x) => x.key === key) ?? FALLBACK_CATALOG_ITEMS[key];
+      return getLocalizedBillingCatalogItem(raw, lang);
     };
 
-    // 1. Questions tab: 1 = ₹99, 3 = ₹199 (Most picked), 10 = ₹499
     const questionItems: BillingCatalogItem[] = [
-      {...pick('pack_1'), title: isHi ? '1 सवाल' : isHinglish ? '1 Sawaal' : '1 Question', priceInr: 99},
-      {
-        ...pick('pack_3'),
-        title: isHi ? '3 सवाल' : isHinglish ? '3 Sawaal' : '3 Questions',
-        badge: isHi ? 'सबसे लोकप्रिय' : 'Most picked',
-        priceInr: 199,
-      },
-      {...pick('pack_10'), title: isHi ? '10 सवाल' : isHinglish ? '10 Sawaal' : '10 Questions', priceInr: 499},
+      {...pick('pack_1'), priceInr: 99},
+      {...pick('pack_3'), badge: copy.plansMostPickedBadge, priceInr: 199},
+      {...pick('pack_10'), priceInr: 499},
     ];
 
-    // 2. Reports tab: Yearly ₹399, Couple ₹499, Astrologer call 30 min ₹1,000
     const reportItems: BillingCatalogItem[] = [
-      {...pick('report_yearly'), title: isHi ? 'वार्षिक रिपोर्ट' : 'Yearly', priceInr: 399},
-      {...pick('report_couple'), title: isHi ? 'कपल रिपोर्ट' : 'Couple', priceInr: 499},
-      {
-        ...pick('session_astrologer'),
-        title: isHi ? 'ज्योतिषी कॉल (30 मिनट)' : 'Astrologer call (30 min)',
-        priceInr: 1000,
-      },
+      {...pick('report_yearly'), priceInr: 399},
+      {...pick('report_couple'), priceInr: 499},
+      {...pick('session_astrologer'), priceInr: 1000},
     ];
 
-    // 3. Plans tab: Plus ₹299/month, Family ₹599/month (Extra member nested under Family card, NOT separate!)
     const planItems: BillingCatalogItem[] = [
-      {...pick('sub_plus'), title: 'Plus', priceInr: 299},
-      {...pick('sub_family'), title: 'Family', priceInr: 599},
+      {...pick('sub_plus'), priceInr: 299},
+      {...pick('sub_family'), priceInr: 599},
     ];
-
-    const extraMemberAddon = pick('addon_extra_member');
 
     return {
       sawaal: questionItems,
       reports: reportItems,
       parivaar: planItems,
-      extraMemberAddon,
     };
-  }, [catalog, isHi, isHinglish]);
+  }, [catalog, lang, copy.plansMostPickedBadge]);
 
   const creditStatus = getAskCreditStatus({
     billingState: catalog?.state ?? null,
     serverRemainingToday: state.askState?.remainingToday ?? null,
   });
 
+  const activeSubTierLabel =
+    catalog?.state.activeSubscription === 'family'
+      ? copy.plansTierFamily
+      : catalog?.state.activeSubscription === 'plus'
+        ? copy.plansTierPlus
+        : copy.plansTierFree;
+
   const renderCard = (item: BillingCatalogItem) => {
     const owned = isItemOwned(item);
     const isMostPicked = item.key === 'pack_3';
     const isFamily = item.key === 'sub_family';
     const topFeatures = item.features.slice(0, 2);
+    const formattedPrice = item.priceInr.toLocaleString('en-IN');
 
     return (
       <div
@@ -267,7 +253,7 @@ export const PlansOverlay: React.FC = () => {
                     color: '#6FE3A5',
                   }}
                 >
-                  {isHi ? 'सक्रिय' : 'Active'}
+                  {copy.active}
                 </span>
               )}
             </div>
@@ -276,16 +262,10 @@ export const PlansOverlay: React.FC = () => {
 
           <div style={{textAlign: 'right', whiteSpace: 'nowrap', flexShrink: 0}}>
             <div className="tnum" style={{fontSize: '20px', fontWeight: 700, color: '#F2A93B'}}>
-              ₹{item.priceInr.toLocaleString('en-IN')}
+              ₹{formattedPrice}
             </div>
             <div style={{fontSize: '11.5px', color: '#B9BBDD'}}>
-              {item.billingCycle === 'monthly'
-                ? isHi
-                  ? '/माह'
-                  : '/month'
-                : isHi
-                  ? 'एक बार'
-                  : 'one-time'}
+              {item.billingCycle === 'monthly' ? copy.plansPerMonth : copy.plansOneTime}
             </div>
           </div>
         </div>
@@ -301,9 +281,7 @@ export const PlansOverlay: React.FC = () => {
 
         {item.billingCycle === 'monthly' && (
           <div style={{fontSize: '12px', color: '#9EA2CC'}}>
-            {isHi
-              ? 'हर महीने खरीदारी की तारीख पर नवीनीकरण · कभी भी रद्द करें'
-              : 'Renews on your purchase date every month · Cancel anytime'}
+            {copy.plansRenewsMonthly}
           </div>
         )}
 
@@ -343,34 +321,21 @@ export const PlansOverlay: React.FC = () => {
           )}
           <span>
             {item.key === 'session_astrologer'
-              ? isHi
-                ? 'निःशुल्क · कॉल बुक करें'
-                : 'Free · Book call'
+              ? copy.plansFreeBookCall
               : owned
-                ? isHi
-                  ? 'अनलॉक है ✓'
-                  : 'Active ✓'
+                ? copy.plansActiveCheck
                 : busyKey === item.key
-                  ? isHi
-                    ? 'प्रक्रिया जारी है…'
-                    : useRazorpayCheckout
-                      ? 'Opening checkout…'
-                      : 'Unlocking…'
+                  ? useRazorpayCheckout
+                    ? copy.plansOpeningCheckout
+                    : copy.plansUnlocking
                   : item.billingCycle === 'monthly'
-                    ? isHi
-                      ? `सब्सक्राइब करें · ₹${item.priceInr.toLocaleString('en-IN')}/माह`
-                      : `Subscribe · ₹${item.priceInr.toLocaleString('en-IN')}/month`
+                    ? formatTemplate(copy.plansSubscribeCta, {price: formattedPrice})
                     : useRazorpayCheckout
-                      ? isHi
-                        ? `भुगतान करें · ₹${item.priceInr.toLocaleString('en-IN')}`
-                        : `Pay ₹${item.priceInr.toLocaleString('en-IN')}`
-                      : isHi
-                        ? `अनलॉक करें · ₹${item.priceInr.toLocaleString('en-IN')}`
-                        : `Unlock · ₹${item.priceInr.toLocaleString('en-IN')}`}
+                      ? formatTemplate(copy.plansPayCta, {price: formattedPrice})
+                      : formatTemplate(copy.plansUnlockCta, {price: formattedPrice})}
           </span>
         </button>
 
-        {/* Extra member nested directly under the Family card (NOT a separate plan card) */}
         {isFamily && (
           <div
             data-testid="billing-addon-under-family"
@@ -387,14 +352,10 @@ export const PlansOverlay: React.FC = () => {
           >
             <div style={{minWidth: 0, flex: '1 1 180px'}}>
               <div style={{fontSize: '13px', fontWeight: 600, color: '#FBF5E6'}}>
-                {isHi
-                  ? '+ ₹99/माह प्रति अतिरिक्त सदस्य (Family ऐड-ऑन)'
-                  : '+ ₹99/month per extra member (add-on to Family)'}
+                {copy.plansExtraMemberTitle}
               </div>
               <div style={{fontSize: '12px', color: '#B9BBDD', marginTop: '2px'}}>
-                {isHi
-                  ? 'कुल 6 परिवार सदस्यों तक जोड़ें।'
-                  : 'Add extra family profiles up to 6 total.'}
+                {copy.plansExtraMemberSub}
               </div>
             </div>
             <button
@@ -415,13 +376,7 @@ export const PlansOverlay: React.FC = () => {
                 whiteSpace: 'nowrap',
               }}
             >
-              {busyKey === 'addon_extra_member'
-                ? isHi
-                  ? 'जोड़ रहे हैं…'
-                  : 'Adding…'
-                : isHi
-                  ? '+ ₹99 जोड़ें'
-                  : '+ Add ₹99/mo'}
+              {busyKey === 'addon_extra_member' ? copy.plansAddingBtn : copy.plansAddExtraBtn}
             </button>
           </div>
         )}
@@ -431,13 +386,13 @@ export const PlansOverlay: React.FC = () => {
 
   const tabs: Array<{key: PlansTabKey; label: string}> = subscriptionsEnabled
     ? [
-        {key: 'sawaal', label: isHi ? 'सवाल' : 'Questions'},
-        {key: 'reports', label: isHi ? 'रिपोर्ट' : 'Reports'},
-        {key: 'parivaar', label: isHi ? 'प्लान' : 'Plans'},
+        {key: 'sawaal', label: copy.plansTabQuestions},
+        {key: 'reports', label: copy.plansTabReports},
+        {key: 'parivaar', label: copy.plansTabPlans},
       ]
     : [
-        {key: 'sawaal', label: isHi ? 'सवाल' : 'Questions'},
-        {key: 'reports', label: isHi ? 'रिपोर्ट' : 'Reports'},
+        {key: 'sawaal', label: copy.plansTabQuestions},
+        {key: 'reports', label: copy.plansTabReports},
       ];
 
   const resolvedTab: PlansTabKey =
@@ -447,19 +402,8 @@ export const PlansOverlay: React.FC = () => {
   if (welcomePlan) {
     const isFamilyWelcome = welcomePlan === 'family';
     const unlockedList = isFamilyWelcome
-      ? [
-          '40 shared monthly questions across all saved profiles',
-          'You + 3 family member profiles included (add more up to 6)',
-          'Full 90-day Disha timing maps for everyone',
-          'Full Monthly report with next-month preview',
-          'Full Couple compatibility report unlocked',
-        ]
-      : [
-          '12 monthly questions on your birth chart',
-          'Full 90-day Disha timing map unlocked',
-          'Full Monthly report with next-month preview',
-          'Renews on your purchase date every month · Cancel anytime',
-        ];
+      ? copy.plansWelcomeFamilyBullets
+      : copy.plansWelcomePlusBullets;
 
     return (
       <div
@@ -468,7 +412,7 @@ export const PlansOverlay: React.FC = () => {
         style={{background: '#0E1030', color: '#FBF5E6'}}
       >
         <OverlayTopBar
-          title={isFamilyWelcome ? 'Welcome to Family' : 'Welcome to Plus'}
+          title={isFamilyWelcome ? copy.plansWelcomeFamilyTopbar : copy.plansWelcomePlusTopbar}
           onBack={() => {
             setWelcomePlan(null);
             closeOverlay();
@@ -497,7 +441,7 @@ export const PlansOverlay: React.FC = () => {
             }}
           >
             <div style={{fontSize: '12px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#6FE3A5'}}>
-              Subscription active
+              {copy.plansWelcomeActiveEyebrow}
             </div>
             <h2
               style={{
@@ -508,10 +452,10 @@ export const PlansOverlay: React.FC = () => {
                 color: '#FBF5E6',
               }}
             >
-              {isFamilyWelcome ? 'Welcome to Divyantar Family' : 'Welcome to Divyantar Plus'}
+              {isFamilyWelcome ? copy.plansWelcomeFamilyTitle : copy.plansWelcomePlusTitle}
             </h2>
             <p style={{margin: 0, fontSize: '13.5px', color: '#D4D5EE', lineHeight: 1.5}}>
-              Your first month&apos;s question credits and timing unlocks are ready right now.
+              {copy.plansWelcomeSub}
             </p>
             <ul style={{margin: 0, paddingLeft: '18px', display: 'grid', gap: '7px', fontSize: '13.5px', color: '#FBF5E6'}}>
               {unlockedList.map((line) => (
@@ -541,7 +485,7 @@ export const PlansOverlay: React.FC = () => {
                 }
               }}
             >
-              Ask a question
+              {copy.plansWelcomeAskBtn}
             </button>
 
             <button
@@ -555,7 +499,7 @@ export const PlansOverlay: React.FC = () => {
                 setTab('reports');
               }}
             >
-              {isFamilyWelcome ? 'Open Couple & Monthly reports' : 'Open Yearly & Monthly reports'}
+              {isFamilyWelcome ? copy.plansWelcomeReportsFamilyBtn : copy.plansWelcomeReportsPlusBtn}
             </button>
 
             {isFamilyWelcome && (
@@ -569,7 +513,7 @@ export const PlansOverlay: React.FC = () => {
                   openOverlay('family');
                 }}
               >
-                Add family member
+                {copy.plansWelcomeAddFamilyBtn}
               </button>
             )}
           </div>
@@ -585,17 +529,7 @@ export const PlansOverlay: React.FC = () => {
       style={{background: '#0E1030', color: '#FBF5E6'}}
     >
       <OverlayTopBar
-        title={
-          subscriptionsEnabled
-            ? isHi
-              ? 'प्लान और पैक'
-              : isHinglish
-                ? 'Plans & Packs'
-                : 'Plans'
-            : isHi
-              ? 'पैक और रिपोर्ट'
-              : 'Packs & Reports'
-        }
+        title={subscriptionsEnabled ? copy.plansOverlayTitle : copy.packsOverlayTitle}
         onBack={closeOverlay}
       />
 
@@ -625,11 +559,10 @@ export const PlansOverlay: React.FC = () => {
               textAlign: 'center',
             }}
           >
-            TEST MODE — no real money
+            {copy.plansTestModeBanner}
           </div>
         )}
 
-        {/* Beta Free Banner + Balance */}
         <div
           className="ns-glass"
           data-testid="plans-beta-banner"
@@ -644,32 +577,22 @@ export const PlansOverlay: React.FC = () => {
         >
           <div style={{minWidth: 0, display: 'grid', gap: '3px'}}>
             <div className="ns-label">
-              {isHi ? 'आपका बैलेंस' : 'Your balance'}
+              {copy.plansYourBalance}
             </div>
             <div
               style={{fontSize: '18px', fontWeight: 700, color: '#FBF5E6'}}
               data-testid="plans-balance-credits"
             >
               {creditStatus.isOutOfCredits
-                ? isHi
-                  ? 'आपका मुफ़्त सवाल उपयोग हो चुका है — एक पैक चुनें'
-                  : isHinglish
-                    ? 'Aapka free sawaal use ho gaya — ek pack choose karein'
-                    : 'Your free question is used — choose a pack'
+                ? copy.plansFreeUsed
                 : !creditStatus.isSubscribed &&
                     (catalog?.state.questionCredits ?? 0) === 0 &&
                     !catalog?.state.freeFirstQuestionUsed
-                  ? isHi
-                    ? '1 मुफ़्त सवाल उपलब्ध'
-                    : isHinglish
-                      ? '1 free sawaal available'
-                      : '1 free question'
+                  ? copy.plansFreeAvailable
                   : formatAskCreditsLeft(creditStatus.remainingCredits, lang)}
             </div>
             <div style={{fontSize: '12.5px', color: '#B9BBDD'}}>
-              {isHi
-                ? 'वन-टाइम पैक और रिपोर्ट्स · सुरक्षित Razorpay भुगतान'
-                : 'One-time packs & reports · Secure checkout via Razorpay'}
+              {copy.plansCheckoutNote}
             </div>
           </div>
           {subscriptionsEnabled && (
@@ -686,15 +609,14 @@ export const PlansOverlay: React.FC = () => {
                 flexShrink: 0,
               }}
             >
-              {catalog?.state.activeSubscription || 'free'}
+              {activeSubTierLabel}
             </span>
           )}
         </div>
 
-        {/* Clean Tabs: Questions | Reports (Plans tab shown only when SUBSCRIPTIONS_ENABLED=true) */}
         <div
           role="tablist"
-          aria-label="Plans categories"
+          aria-label={copy.plansOverlayTitle}
           data-testid="plans-tabs"
           style={{
             display: 'grid',
@@ -735,12 +657,10 @@ export const PlansOverlay: React.FC = () => {
           })}
         </div>
 
-        {/* Active Tab Cards */}
         <div style={{display: 'grid', gap: '14px'}} data-testid={`plans-panel-${resolvedTab}`}>
           {activeItems.map(renderCard)}
         </div>
 
-        {/* Legal & refund policy footer links */}
         <div
           style={{
             display: 'flex',
@@ -753,16 +673,16 @@ export const PlansOverlay: React.FC = () => {
           }}
         >
           <a href="/terms" target="_blank" rel="noopener noreferrer" style={{color: '#B9BBDD', textDecoration: 'underline'}}>
-            Terms
+            {copy.plansLegalTerms}
           </a>
           <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{color: '#B9BBDD', textDecoration: 'underline'}}>
-            Privacy
+            {copy.plansLegalPrivacy}
           </a>
           <a href="/refund-policy" target="_blank" rel="noopener noreferrer" style={{color: '#B9BBDD', textDecoration: 'underline'}}>
-            Refund policy
+            {copy.plansLegalRefund}
           </a>
           <a href="/contact" target="_blank" rel="noopener noreferrer" style={{color: '#B9BBDD', textDecoration: 'underline'}}>
-            Contact
+            {copy.plansLegalContact}
           </a>
         </div>
       </div>

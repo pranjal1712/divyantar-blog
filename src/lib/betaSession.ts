@@ -18,11 +18,39 @@ export interface ActiveAuthUser {
   emailVerified: boolean;
   isBetaTokenSession: boolean;
   getIdToken: (forceRefresh?: boolean) => Promise<string>;
-  getIdTokenResult: () => Promise<{claims: Record<string, unknown>}>;
+  getIdTokenResult: (forceRefresh?: boolean) => Promise<{claims: Record<string, unknown>}>;
 }
 
 type BetaSessionListener = (session: StoredBetaSession | null) => void;
 const listeners = new Set<BetaSessionListener>();
+
+let phoneExchangeInProgress = false;
+const exchangeCompleteListeners = new Set<() => void>();
+
+export function isPhoneExchangeInProgress(): boolean {
+  return phoneExchangeInProgress;
+}
+
+export function setPhoneExchangeInProgress(active: boolean): void {
+  const wasActive = phoneExchangeInProgress;
+  phoneExchangeInProgress = active;
+  if (wasActive && !active) {
+    for (const listener of exchangeCompleteListeners) {
+      try {
+        listener();
+      } catch {
+        // ignore listener errors
+      }
+    }
+  }
+}
+
+export function subscribePhoneExchangeComplete(listener: () => void): () => void {
+  exchangeCompleteListeners.add(listener);
+  return () => {
+    exchangeCompleteListeners.delete(listener);
+  };
+}
 
 export function getStoredBetaSession(): StoredBetaSession | null {
   if (typeof window === 'undefined') return null;
@@ -129,12 +157,23 @@ export function buildBetaAuthUser(session: StoredBetaSession): ActiveAuthUser {
 }
 
 /**
- * Returns the active authenticated user — preferring real Firebase Auth when present,
- * and seamlessly falling back to the persisted HMAC-signed beta session token across reloads.
+ * Returns the active authenticated user.
+ * Prefers real Firebase Auth when present, EXCEPT when a canonical phone-mapped beta session
+ * exists for the same phone with a different UID (e.g. legacy ph_* account attached when IAM
+ * customToken signing was unavailable) so client requests NEVER drift onto a duplicate UID.
  */
 export function getActiveAuthUser(): ActiveAuthUser | null {
   const fbUser = auth.currentUser;
+  const beta = getStoredBetaSession();
   if (fbUser) {
+    if (
+      beta &&
+      fbUser.phoneNumber &&
+      beta.phone === fbUser.phoneNumber &&
+      beta.uid !== fbUser.uid
+    ) {
+      return buildBetaAuthUser(beta);
+    }
     return {
       uid: fbUser.uid,
       phoneNumber: fbUser.phoneNumber,
@@ -142,12 +181,11 @@ export function getActiveAuthUser(): ActiveAuthUser | null {
       emailVerified: fbUser.emailVerified,
       isBetaTokenSession: false,
       getIdToken: (forceRefresh?: boolean) => fbUser.getIdToken(forceRefresh),
-      getIdTokenResult: async () => {
-        const res = await fbUser.getIdTokenResult();
+      getIdTokenResult: async (forceRefresh?: boolean) => {
+        const res = await fbUser.getIdTokenResult(forceRefresh);
         return {claims: res.claims as Record<string, unknown>};
       },
     };
   }
-  const beta = getStoredBetaSession();
   return beta ? buildBetaAuthUser(beta) : null;
 }

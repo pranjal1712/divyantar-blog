@@ -279,6 +279,12 @@ const NON_DEDUPLICATED_EVENTS = new Set<AnalyticsEventName>([
   'ask_submitted',
   'ask_failed',
   'call_whatsapp_handoff_click',
+  'booking_view',
+  'details_done',
+  'checkout_open',
+  'payment_success',
+  'pre_booking_whatsapp',
+  'post_booking_whatsapp',
 ]);
 
 export async function recordFunnelEvent(input: {
@@ -288,10 +294,14 @@ export async function recordFunnelEvent(input: {
   landingPath?: string | null;
   referrerDomain?: string | null;
   fbclid?: string | null;
+  gclid?: string | null;
   utmSource?: string | null;
   utmMedium?: string | null;
   utmCampaign?: string | null;
   utmContent?: string | null;
+  utmTerm?: string | null;
+  inAppBrowser?: string | null;
+  deviceType?: 'mobile' | 'tablet' | 'desktop' | 'unknown' | null;
   errorCode?: string | null;
   screen?: string | null;
   httpStatus?: number | null;
@@ -333,10 +343,25 @@ export async function recordFunnelEvent(input: {
     return clean || null;
   };
   const safeFbclid = sanitizeCampaignVal(input.fbclid, 120);
+  const safeGclid = sanitizeCampaignVal(input.gclid, 120);
   const safeUtmSource = sanitizeCampaignVal(input.utmSource, 80);
   const safeUtmMedium = sanitizeCampaignVal(input.utmMedium, 80);
   const safeUtmCampaign = sanitizeCampaignVal(input.utmCampaign, 100);
   const safeUtmContent = sanitizeCampaignVal(input.utmContent, 100);
+  const safeUtmTerm = sanitizeCampaignVal(input.utmTerm, 100);
+  const safeInAppBrowser =
+    input.inAppBrowser === 'instagram' ||
+    input.inAppBrowser === 'facebook' ||
+    input.inAppBrowser === 'whatsapp'
+      ? input.inAppBrowser
+      : null;
+  const safeDeviceType: 'mobile' | 'tablet' | 'desktop' | 'unknown' | null =
+    input.deviceType === 'mobile' ||
+    input.deviceType === 'tablet' ||
+    input.deviceType === 'desktop' ||
+    input.deviceType === 'unknown'
+      ? input.deviceType
+      : null;
 
   const isUniquePerOccurrence = NON_DEDUPLICATED_EVENTS.has(input.event);
   const id = isUniquePerOccurrence
@@ -351,10 +376,14 @@ export async function recordFunnelEvent(input: {
       const needsRef = Boolean(safeReferrerDomain && !existing.referrerDomain);
       const needsCampaign = Boolean(
         (safeFbclid && !existing.fbclid) ||
+          (safeGclid && !existing.gclid) ||
           (safeUtmSource && !existing.utmSource) ||
           (safeUtmMedium && !existing.utmMedium) ||
           (safeUtmCampaign && !existing.utmCampaign) ||
-          (safeUtmContent && !existing.utmContent)
+          (safeUtmContent && !existing.utmContent) ||
+          (safeUtmTerm && !existing.utmTerm) ||
+          (safeInAppBrowser && !existing.inAppBrowser) ||
+          (safeDeviceType && !existing.deviceType)
       );
       if (needsUid || needsLanding || needsRef || needsCampaign) {
         const updated: FunnelEventRecord = {
@@ -363,10 +392,14 @@ export async function recordFunnelEvent(input: {
           ...(needsLanding ? {landingPath: safeLandingPath} : {}),
           ...(needsRef ? {referrerDomain: safeReferrerDomain} : {}),
           ...(safeFbclid && !existing.fbclid ? {fbclid: safeFbclid} : {}),
+          ...(safeGclid && !existing.gclid ? {gclid: safeGclid} : {}),
           ...(safeUtmSource && !existing.utmSource ? {utmSource: safeUtmSource} : {}),
           ...(safeUtmMedium && !existing.utmMedium ? {utmMedium: safeUtmMedium} : {}),
           ...(safeUtmCampaign && !existing.utmCampaign ? {utmCampaign: safeUtmCampaign} : {}),
           ...(safeUtmContent && !existing.utmContent ? {utmContent: safeUtmContent} : {}),
+          ...(safeUtmTerm && !existing.utmTerm ? {utmTerm: safeUtmTerm} : {}),
+          ...(safeInAppBrowser && !existing.inAppBrowser ? {inAppBrowser: safeInAppBrowser} : {}),
+          ...(safeDeviceType && !existing.deviceType ? {deviceType: safeDeviceType} : {}),
           ...(typeof input.timeToFirstReadingMs === 'number' && !existing.timeToFirstReadingMs
             ? {timeToFirstReadingMs: input.timeToFirstReadingMs}
             : {}),
@@ -399,10 +432,14 @@ export async function recordFunnelEvent(input: {
     ...(safeLandingPath ? {landingPath: safeLandingPath} : {}),
     ...(safeReferrerDomain ? {referrerDomain: safeReferrerDomain} : {}),
     ...(safeFbclid ? {fbclid: safeFbclid} : {}),
+    ...(safeGclid ? {gclid: safeGclid} : {}),
     ...(safeUtmSource ? {utmSource: safeUtmSource} : {}),
     ...(safeUtmMedium ? {utmMedium: safeUtmMedium} : {}),
     ...(safeUtmCampaign ? {utmCampaign: safeUtmCampaign} : {}),
     ...(safeUtmContent ? {utmContent: safeUtmContent} : {}),
+    ...(safeUtmTerm ? {utmTerm: safeUtmTerm} : {}),
+    ...(safeInAppBrowser ? {inAppBrowser: safeInAppBrowser} : {}),
+    ...(safeDeviceType ? {deviceType: safeDeviceType} : {}),
     ...(input.errorCode ? {errorCode: input.errorCode.slice(0, 64)} : {}),
     ...(input.screen ? {screen: input.screen.slice(0, 40)} : {}),
     ...(typeof input.httpStatus === 'number' ? {httpStatus: input.httpStatus} : {}),
@@ -416,6 +453,48 @@ export async function recordFunnelEvent(input: {
     const db = getAdminDb();
     await db.collection('analyticsEvents').doc(id).set(record, {merge: true});
     recordFirestoreWriteSuccess();
+
+    // Stamp first-touch attribution on users/{uid} once if absent (never overwrites existing attribution)
+    if (
+      input.uid &&
+      (safeLandingPath ||
+        safeReferrerDomain ||
+        safeFbclid ||
+        safeGclid ||
+        safeUtmSource ||
+        safeUtmCampaign ||
+        safeInAppBrowser)
+    ) {
+      const userRef = db.collection('users').doc(input.uid);
+      const userSnap = await userRef.get().catch(() => null);
+      if (userSnap && userSnap.exists) {
+        const userData = (userSnap.data() ?? {}) as Record<string, unknown>;
+        if (!userData.attribution && !userData.firstTouchAttribution) {
+          const attrPayload = {
+            ...(safeLandingPath ? {landingPath: safeLandingPath} : {}),
+            ...(safeReferrerDomain ? {referrerDomain: safeReferrerDomain} : {}),
+            ...(safeFbclid ? {fbclid: safeFbclid} : {}),
+            ...(safeGclid ? {gclid: safeGclid} : {}),
+            ...(safeUtmSource ? {utmSource: safeUtmSource} : {}),
+            ...(safeUtmMedium ? {utmMedium: safeUtmMedium} : {}),
+            ...(safeUtmCampaign ? {utmCampaign: safeUtmCampaign} : {}),
+            ...(safeUtmContent ? {utmContent: safeUtmContent} : {}),
+            ...(safeUtmTerm ? {utmTerm: safeUtmTerm} : {}),
+            ...(safeInAppBrowser ? {inAppBrowser: safeInAppBrowser} : {}),
+            capturedAt: now.toISOString(),
+          };
+          await userRef
+            .set(
+              {
+                attribution: attrPayload,
+                firstTouchAttribution: attrPayload,
+              },
+              {merge: true}
+            )
+            .catch(() => {});
+        }
+      }
+    }
   } catch (err) {
     handleFirestoreWriteError('analyticsEvents.set', err);
   }

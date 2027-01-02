@@ -75,10 +75,10 @@ export const JOB_CHANGE_GUIDE_PAGE: QuestionGuidePageContent = {
   eyebrow: 'CAREER TIMING GUIDE',
   h1: 'Job change timing by kundli: when to switch, wait or push for a promotion',
   intro:
-    'Deciding when to leave a role is rarely just about a single week. In classical Vedic astrology (Jyotish), job change timing is read by layering your natal career houses, your active Vimshottari Dasha, and slow-moving planetary transits — turning vague restlessness into a clear window to prepare, interview, or stay steady.',
+    'Deciding when to leave a role is rarely about a single week. In classical Vedic astrology (Jyotish), job change timing combines your natal career houses, your active Vimshottari Dasha, and slow planetary transits. That turns vague restlessness into specific months to prepare, interview, or stay put.',
   checkedByText: 'Checked by <name>',
   updatedText: 'Updated <date>',
-  ctaLabel: 'Check my job change timing — first question free',
+  ctaLabel: 'Check my job change timing (first question free)',
   ctaHref: '/start?q=When%20should%20I%20change%20jobs%3F&lang=en',
   ctaSubtext: 'Enter your birth details once · Answer in English, Hindi or Hinglish',
   sections: [
@@ -136,7 +136,7 @@ export const JOB_CHANGE_GUIDE_PAGE: QuestionGuidePageContent = {
     subtitle:
       'To illustrate how houses, Dasha and transits work together in practice, here is a fictional walkthrough for Meera (a product manager with Virgo Lagna and Taurus Moon, running Mercury Mahadasha and Jupiter Antardasha).',
     profileNote:
-      'Fictional profile for educational illustration only — real timelines depend on your exact birth date, time and place.',
+      'Fictional profile for illustration only. Real timelines depend on your exact birth date, time and place.',
     rows: [
       {
         month: 'Dec 2026',
@@ -199,7 +199,7 @@ export const JOB_CHANGE_GUIDE_PAGE: QuestionGuidePageContent = {
         title: 'Wait & prepare',
         tag: 'Consolidation phase',
         chartSignals:
-          'Heavy 8th-house friction, tight Saturn/Rahu drag on the Moon or 10th house, or a Dasha junction where clarity is still settling.',
+          'Heavy 8th-house friction, tight Saturn/Rahu drag on the Moon or 10th house, or a Dasha junction where direction is still settling.',
         whatToDo:
           'Avoid quitting in frustration. Use the next 60–90 days to close one visible skill gap and build savings buffer.',
       },
@@ -217,11 +217,11 @@ export const JOB_CHANGE_GUIDE_PAGE: QuestionGuidePageContent = {
   limitations: {
     heading: 'What a kundli cannot tell you',
     intro:
-      'Calm, useful astrology is honest about its boundaries. Your birth chart highlights timing weather — it does not replace real-world judgment.',
+      'Useful astrology is honest about its limits. Your birth chart highlights timing weather, not guarantees.',
     points: [
       'A kundli cannot guarantee that a specific company will make an offer or predict exact HR turnaround days.',
       'It cannot replace interview preparation, portfolio quality, networking, or financial planning for a notice period.',
-      'It cannot verify an employer’s internal cash flow, culture, or contract fine print — always inspect those independently.',
+      'It cannot verify an employer’s internal cash flow, culture, or contract fine print. Always check those yourself.',
       'If your birth time is approximate or unknown, house-level precision narrows and readings rely more on Moon chart and broader Dasha cycles.',
     ],
   },
@@ -236,13 +236,13 @@ export const JOB_CHANGE_GUIDE_PAGE: QuestionGuidePageContent = {
     },
     {
       q: 'Should I resign immediately if my chart shows a supportive career window?',
-      a: 'No. A supportive window means your odds of landing a well-matched role and negotiating clearly are higher — it is a cue to interview actively and secure a written offer before resigning, not to quit without a plan.',
+      a: 'No. A supportive window means your odds of landing a well-matched role and negotiating well are higher. Use it to interview actively and get a written offer before resigning, not to quit without a plan.',
     },
   ],
   aiDisclosure:
     'AI disclosure: On Divyantar, deterministic sidereal Vedic calculations compute your chart, Vimshottari Dasha, and transits first; AI then drafts your personalized explanation using an interpretation framework guided by a third-generation Vedic astrologer.',
   disclaimerLine:
-    'For personal reflection and career planning only — this guide and Divyantar readings are not medical, legal or financial advice.',
+    'For personal reflection and career planning only. This guide and Divyantar readings are not medical, legal or financial advice.',
   classicalSources: ['Brihat Parashara Hora Shastra', 'Phaladeepika'],
 };
 

@@ -41,18 +41,16 @@ export const app =
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
-// Isolated Firebase App + Auth instance for /console staff Google sign-in.
-// Keeps /console completely separate from the main app's Phone + OTP auth session.
-export const CONSOLE_FIREBASE_APP_NAME = 'divyantar-console';
-export const consoleApp =
-  getApps().find((a) => a.name === CONSOLE_FIREBASE_APP_NAME) ??
-  initializeApp(effectiveFirebaseConfig, CONSOLE_FIREBASE_APP_NAME);
-export const consoleAuth = getAuth(consoleApp);
+// Shared Firebase App + Auth instance across /start, /login, /app, /console, and /admin.
+// Sharing the default auth persistence ensures owners/guides already signed in at /start
+// land straight in /console without being prompted again.
+export const CONSOLE_FIREBASE_APP_NAME = '[DEFAULT]';
+export const consoleApp = app;
+export const consoleAuth = auth;
 
 export {signInWithCustomToken};
 
 let authPersistencePromise: Promise<void> | null = null;
-let consoleAuthPersistencePromise: Promise<void> | null = null;
 
 /**
  * Ensures Firebase Auth persists the signed-in session across reloads
@@ -74,23 +72,11 @@ export function ensureAuthPersistence(): Promise<void> {
 }
 
 export function ensureConsoleAuthPersistence(): Promise<void> {
-  if (typeof window === 'undefined') {
-    return Promise.resolve();
-  }
-  if (!consoleAuthPersistencePromise) {
-    consoleAuthPersistencePromise = setPersistence(consoleAuth, browserLocalPersistence)
-      .catch(() => setPersistence(consoleAuth, indexedDBLocalPersistence))
-      .catch(() => setPersistence(consoleAuth, browserSessionPersistence))
-      .catch(() => {
-        // Fallback to default SDK persistence if storage is restricted
-      });
-  }
-  return consoleAuthPersistencePromise;
+  return ensureAuthPersistence();
 }
 
 // Kick off persistence setup immediately on module load
 void ensureAuthPersistence();
-void ensureConsoleAuthPersistence();
 
 export enum OperationType {
   CREATE = 'create',

@@ -36,7 +36,7 @@ function buildSampleReading(now: Date = new Date()) {
         label: 'Best window to move',
         status: 'good',
         summary:
-          'Clarity and decision support strengthen noticeably. Final interviews, scope alignment, and written offer negotiations are best timed inside these months.',
+          'Decision momentum strengthens noticeably. Final interviews, scope alignment, and written offer negotiations fit best inside these months.',
       },
       {
         window: t.carefulWithYear,
@@ -54,7 +54,7 @@ function buildSampleReading(now: Date = new Date()) {
     whatChartSays: [
       'Your current Mercury main period with the Jupiter sub-period activates the 10th house of career direction and the 11th house of steady gains, pointing to a structured step up rather than a sudden gamble.',
       `Transiting Jupiter lends clear support to interviews and mentorship from ${m2.full} onward, making it easier to articulate your past work and command fair terms.`,
-      'Saturn transiting the 6th house rewards methodical preparation and clean documentation — shortcuts or verbal-only promises create unnecessary friction.',
+      'Saturn transiting the 6th house rewards methodical preparation and clean documentation. Shortcuts or verbal-only promises create unnecessary friction.',
     ],
     milestones: [
       {
@@ -63,16 +63,16 @@ function buildSampleReading(now: Date = new Date()) {
       },
       {
         date: `${m2.short} – ${m3.shortYear}`,
-        note: 'Strongest period for final rounds, role clarity, and compensation negotiation.',
+        note: 'Strongest period for final rounds, role scope alignment, and compensation negotiation.',
       },
       {
         date: t.carefulWithYear,
-        note: 'Consolidation phase — focus on onboarding stability and protecting your gains.',
+        note: 'Consolidation phase: focus on onboarding stability and protecting your gains.',
       },
     ],
     confidence: {
-      level: 'High timing clarity',
-      note: 'Calculated from full birth date, birth time (within 10 minutes), and birth coordinates using sidereal Vedic planetary positions and dasha periods. Timing windows highlight where momentum helps most; your preparation determines the outcome.',
+      level: 'High timing accuracy',
+      note: 'Calculated from full birth date, birth time (within 10 minutes), and birth coordinates using sidereal Vedic planetary positions and dasha periods. Timing windows show where momentum helps most; your preparation determines the outcome.',
     },
   };
 }

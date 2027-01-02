@@ -109,7 +109,7 @@ describe('Divyantar v3 — Phase 2 UI Redesign & Phase 1b Leftovers', () => {
 
   it('1) Before-login screens (Welcome, Login 1/2, OTP 6 boxes + Verified, Birth 2/2, Reading your chart orbit)', () => {
     const welcome = readSrc('src/components/screens/WelcomeScreen.tsx');
-    expect(welcome).toContain('Clarity for the');
+    expect(welcome).toContain('Clear timing for the');
     expect(welcome).toContain('decisions');
     expect(welcome).toContain('that matter.');
     expect(welcome).toContain('Your first question is free');
@@ -179,22 +179,27 @@ describe('Divyantar v3 — Phase 2 UI Redesign & Phase 1b Leftovers', () => {
 
   it('4) Plans overlay has 3 tabs (Questions, Reports, Plans), exact pricing, extra member nested under Family, beta free banner', () => {
     const plans = readSrc('src/components/overlays/PlansOverlay.tsx');
+    const i18n = readSrc('src/lib/i18n.ts');
+    const catalog = readSrc('src/lib/pricingCatalog.ts');
     expect(plans).toContain('data-testid={`plans-tab-${t.key}`}');
-    expect(plans).toContain("'Questions'");
-    expect(plans).toContain("'Reports'");
-    expect(plans).toContain("'Plans'");
-    expect(plans).toContain('Most picked');
-    expect(plans).toContain('₹99');
-    expect(plans).toContain('₹199');
-    expect(plans).toContain('₹499');
-    expect(plans).toContain('₹399');
-    expect(plans).toContain('₹1,000');
-    expect(plans).toContain('₹299');
-    expect(plans).toContain('₹599');
+    expect(plans).toContain('copy.plansTabQuestions');
+    expect(plans).toContain('copy.plansTabReports');
+    expect(plans).toContain('copy.plansTabPlans');
+    expect(i18n).toContain("plansTabQuestions: 'Questions'");
+    expect(i18n).toContain("plansTabReports: 'Reports'");
+    expect(i18n).toContain("plansTabPlans: 'Plans'");
+    expect(catalog).toContain('Most picked');
+    expect(catalog).toContain('priceInr: 99');
+    expect(catalog).toContain('priceInr: 199');
+    expect(catalog).toContain('priceInr: 499');
+    expect(catalog).toContain('priceInr: 399');
+    expect(catalog).toContain('priceInr: 1000');
+    expect(catalog).toContain('priceInr: 299');
+    expect(catalog).toContain('priceInr: 599');
     expect(plans).toContain('billing-addon-under-family');
-    expect(plans).toContain('add-on to Family');
+    expect(catalog).toContain('add-on to Family');
     expect(plans).not.toContain('Free during beta — nothing is charged');
-    expect(plans).toContain('Secure checkout via Razorpay');
+    expect(i18n).toContain('Paid via Razorpay');
   });
 
   it('5) Home, Disha, Reports, Parivaar, and You enforce no-hourly-slots, consistent credits, no pre-filled birth time, and spouse-only couple features', () => {

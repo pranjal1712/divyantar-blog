@@ -1,5 +1,12 @@
 import {Router} from 'express';
+import {
+  detectDeviceType,
+  detectInAppBrowserFromUserAgent,
+  isBotOrAutomatedTraffic,
+  normalizeInAppBrowserSignature,
+} from '../../config/sourceAttribution.ts';
 import type {AnalyticsEventName} from '../../src/types/insights.ts';
+import {extractRequestAttribution} from '../auth/attributionServer.ts';
 import {verifyBearerToken} from '../firebaseAdmin.ts';
 import {
   getSurveyEligibility,
@@ -124,6 +131,12 @@ export function createSurveysRouter(): Router {
       'birth_details_done',
       'first_answer_shown',
       'call_whatsapp_handoff_click',
+      'booking_view',
+      'details_done',
+      'checkout_open',
+      'payment_success',
+      'pre_booking_whatsapp',
+      'post_booking_whatsapp',
     ]);
     if (typeof event !== 'string' || !ALLOWED_ANALYTICS_EVENTS.has(event)) {
       res.status(400).json({error: 'Unsupported analytics event.'});
@@ -199,23 +212,52 @@ export function createSurveysRouter(): Router {
       return clean || null;
     };
     const fbclid = sanitizeAttrToken(body.fbclid, 120);
+    const gclid = sanitizeAttrToken(body.gclid, 120);
     const utmSource = sanitizeAttrToken(body.utmSource ?? body.utm_source, 80);
     const utmMedium = sanitizeAttrToken(body.utmMedium ?? body.utm_medium, 80);
     const utmCampaign = sanitizeAttrToken(body.utmCampaign ?? body.utm_campaign, 100);
     const utmContent = sanitizeAttrToken(body.utmContent ?? body.utm_content, 100);
+    const utmTerm = sanitizeAttrToken(body.utmTerm ?? body.utm_term, 100);
+    const uaHeader = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '';
+    const secChUaMobile =
+      typeof req.headers['sec-ch-ua-mobile'] === 'string'
+        ? req.headers['sec-ch-ua-mobile']
+        : null;
+    if (isBotOrAutomatedTraffic(uaHeader, req.headers)) {
+      res.json({ok: true, ignored: 'bot'});
+      return;
+    }
+    const cookieAttr = extractRequestAttribution({
+      body: null,
+      headers: req.headers,
+    }).firstTouch;
+    const inAppBrowser =
+      normalizeInAppBrowserSignature(body.inAppBrowser ?? body.in_app_browser, uaHeader) ??
+      cookieAttr?.inAppBrowser ??
+      detectInAppBrowserFromUserAgent(uaHeader) ??
+      null;
+    const deviceType = detectDeviceType({
+      clientDeviceType: body.deviceType,
+      userAgent: uaHeader,
+      secChUaMobile,
+    });
     const decoded = await verifyBearerToken(req.headers.authorization);
     try {
       const record = await recordFunnelEvent({
         event: event as AnalyticsEventName,
         visitorKey,
         uid: decoded?.uid ?? null,
-        landingPath,
-        referrerDomain,
-        fbclid,
-        utmSource,
-        utmMedium,
-        utmCampaign,
-        utmContent,
+        landingPath: landingPath ?? cookieAttr?.landingPath ?? null,
+        referrerDomain: referrerDomain ?? cookieAttr?.referrerDomain ?? null,
+        fbclid: fbclid ?? cookieAttr?.fbclid ?? null,
+        gclid: gclid ?? cookieAttr?.gclid ?? null,
+        utmSource: utmSource ?? cookieAttr?.utmSource ?? null,
+        utmMedium: utmMedium ?? cookieAttr?.utmMedium ?? null,
+        utmCampaign: utmCampaign ?? cookieAttr?.utmCampaign ?? null,
+        utmContent: utmContent ?? cookieAttr?.utmContent ?? null,
+        utmTerm: utmTerm ?? cookieAttr?.utmTerm ?? null,
+        inAppBrowser,
+        deviceType,
         errorCode,
         screen,
         httpStatus,

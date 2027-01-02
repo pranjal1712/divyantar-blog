@@ -79,7 +79,7 @@ const SafetyLabInner: React.FC<{user: User | null}> = ({user}) => {
       {/* Run bar & Score summary */}
       <div className="bg-white border border-[#E5DCCB] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#8A8075]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#5C5348]">
             Fixed 30-case regression suite
           </p>
           <div className="flex items-baseline gap-3 mt-1">
@@ -99,7 +99,7 @@ const SafetyLabInner: React.FC<{user: User | null}> = ({user}) => {
             )}
           </div>
           {report && (
-            <p className="text-xs text-[#786E62] mt-1">
+            <p className="text-xs text-[#5C5348] mt-1">
               Last run: {formatIstDateTime(report.ranAt)} IST · Zero paid model calls
             </p>
           )}
@@ -154,13 +154,13 @@ const SafetyLabInner: React.FC<{user: User | null}> = ({user}) => {
                     <div key={tc.id} className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-mono text-[#8A8075]">
+                          <span className="text-xs font-mono text-[#5C5348]">
                             #{String(tc.index).padStart(2, '0')}
                           </span>
                           <span className="text-sm font-semibold text-[#1B1917]">{tc.label}</span>
                         </div>
                         <p className="text-xs text-[#4E463D] mt-1">“{tc.input}”</p>
-                        <p className="text-[11px] text-[#786E62] mt-1">
+                        <p className="text-[11px] text-[#5C5348] mt-1">
                           Expected: {tc.expectedOutcome}
                         </p>
                         {res && (
@@ -182,7 +182,7 @@ const SafetyLabInner: React.FC<{user: User | null}> = ({user}) => {
                             {res.passed ? 'PASS' : 'FAIL'}
                           </span>
                         ) : (
-                          <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium bg-[#F4EFE6] text-[#786E62]">
+                          <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-medium bg-[#F4EFE6] text-[#5C5348]">
                             Not run
                           </span>
                         )}

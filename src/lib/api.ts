@@ -1,4 +1,8 @@
-import {getLandingAttribution} from './landingAttribution';
+import {detectClientDeviceType} from '../../config/sourceAttribution.ts';
+import {
+  getFirstAndLastTouchAttribution,
+  getLandingAttribution,
+} from './landingAttribution.ts';
 import type {
   AnyContentRow,
   AskAnswer,
@@ -440,8 +444,9 @@ export const api = {
   saveOnboardingConsent: (
     payload: {language?: LanguageCode; phone?: string},
     idToken: string
-  ) =>
-    fetchJson<{ok: true; profile: FirestoreUserProfile; persistedToFirestore: boolean}>(
+  ) => {
+    const {firstTouch, lastTouch} = getFirstAndLastTouchAttribution();
+    return fetchJson<{ok: true; profile: FirestoreUserProfile; persistedToFirestore: boolean}>(
       '/api/onboarding/consent',
       {
         method: 'POST',
@@ -449,9 +454,10 @@ export const api = {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({...payload, firstTouch, lastTouch}),
       }
-    ),
+    );
+  },
 
   getFirstReading: (
     payload: {
@@ -473,15 +479,17 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  saveOnboardingIntake: (payload: OnboardingIntakePayload, idToken: string) =>
-    fetchJson<OnboardingSaveResponse>('/api/onboarding/intake', {
+  saveOnboardingIntake: (payload: OnboardingIntakePayload, idToken: string) => {
+    const {firstTouch, lastTouch} = getFirstAndLastTouchAttribution();
+    return fetchJson<OnboardingSaveResponse>('/api/onboarding/intake', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
       },
-      body: JSON.stringify(payload),
-    }),
+      body: JSON.stringify({...payload, firstTouch, lastTouch}),
+    });
+  },
 
   saveProfileUpdate: (payload: OnboardingIntakePayload, idToken: string) =>
     fetchJson<OnboardingSaveResponse>('/api/onboarding/profile', {
@@ -897,15 +905,29 @@ export const api = {
     ),
 
   // ---- Step 11: Guide Call Requests, Ops Calls Console, WhatsApp Queue, & Daily Push ----
+  getCallBookingEligibility: (idToken: string) =>
+    fetchJson<import('../types/ops.ts').CallBookingEligibilityResponse>('/api/calls/eligibility', {
+      headers: {Authorization: `Bearer ${idToken}`},
+    }),
+
   getLatestCallRequest: (idToken: string) =>
     fetchJson<{callRequest: CallRequestRecord | null}>('/api/calls/latest', {
+      headers: {Authorization: `Bearer ${idToken}`},
+    }),
+
+  listMyCallRequests: (idToken: string) =>
+    fetchJson<{calls: CallRequestRecord[]}>('/api/calls/my', {
       headers: {Authorization: `Bearer ${idToken}`},
     }),
 
   createCallRequest: (
     payload: {
       packId?: string | null;
+      purchaseId?: string | null;
+      paymentOrderId?: string | null;
       userName?: string;
+      birthDetails: import('../types/ops').CallBirthDetails;
+      topic?: string | null;
       windows: CallTimeWindow[];
       language: CallLanguage;
       question: string;
@@ -942,7 +964,7 @@ export const api = {
     }),
 
   consoleListCalls: (filter: CallListFilter = 'needs_scheduling', idToken?: string | null) =>
-    fetchJson<{calls: CallRequestRecord[]; filter: CallListFilter; role: string}>(
+    fetchJson<{calls: CallRequestRecord[]; filter: CallListFilter; role: string; isOwner?: boolean}>(
       `/api/console/calls${qs({filter})}`,
       {
         headers: idToken ? {Authorization: `Bearer ${idToken}`} : undefined,
@@ -960,7 +982,13 @@ export const api = {
 
   consoleScheduleCall: (
     callId: string,
-    payload: {scheduledAt: string; meetLink: string; guideName: string},
+    payload: {
+      scheduledAt: string;
+      meetLink: string;
+      guideName: string;
+      ownerOverride?: boolean;
+      overrideReason?: string;
+    },
     idToken?: string | null
   ) =>
     fetchJson<{ok: boolean; callRequest: CallRequestRecord; persistedToFirestore: boolean}>(
@@ -1725,6 +1753,7 @@ export const api = {
       subscriptionsEnabled?: boolean;
       smsAllowedCountries?: string[];
       allowedAuthDomains?: string[];
+      msg91Enabled?: boolean;
       publicBaseUrl?: string;
     }>('/api/auth/config', {cache: 'no-store'}),
 
@@ -1761,23 +1790,204 @@ export const api = {
     };
   },
 
-  exchangeFirebasePhoneToken: async (
-    idToken: string
-  ): Promise<{
+  sendMsg91Otp: async (params: {
+    phone: string;
+    language?: string;
+    visitorKey?: string | null;
+  }): Promise<
+    | {
+        ok: true;
+        flow: 'msg91_sms' | 'static_tester' | 'fixed_code';
+        provider: 'msg91' | 'static_tester' | 'fixed_code';
+        normalizedPhone: string;
+        cooldownSec: number;
+      }
+    | {
+        ok: false;
+        fallbackToFirebase: true;
+        fallbackReason?: string;
+        normalizedPhone?: string;
+      }
+  > => {
+    const deviceId = (() => {
+      try {
+        const key = 'divyantar_otp_device_id';
+        let existing = window.localStorage.getItem(key);
+        if (!existing) {
+          existing = `dev_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+          window.localStorage.setItem(key, existing);
+        }
+        return existing;
+      } catch {
+        return params.visitorKey || undefined;
+      }
+    })();
+
+    const res = await fetch('/api/auth/msg91/send', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(deviceId ? {'X-Device-Id': deviceId} : {}),
+      },
+      body: JSON.stringify({
+        phone: params.phone,
+        ...(params.language ? {language: params.language} : {}),
+        ...(deviceId ? {deviceId} : {}),
+        ...(params.visitorKey ? {visitorKey: params.visitorKey} : {}),
+      }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      flow?: 'msg91_sms' | 'static_tester' | 'fixed_code';
+      provider?: 'msg91' | 'static_tester' | 'fixed_code';
+      normalizedPhone?: string;
+      cooldownSec?: number;
+      fallbackToFirebase?: boolean;
+      fallbackReason?: string;
+      retryAfterSec?: number;
+      code?: string;
+      error?: string;
+    };
+
+    if (body.fallbackToFirebase) {
+      return {
+        ok: false,
+        fallbackToFirebase: true,
+        fallbackReason: body.fallbackReason,
+        normalizedPhone: body.normalizedPhone || params.phone,
+      };
+    }
+
+    if (!res.ok || !body.ok || !body.flow) {
+      const err = new Error(body.error || 'Unable to send OTP right now.') as Error & {
+        code?: string;
+        retryAfterSec?: number;
+      };
+      err.code = body.code || `http_${res.status}`;
+      if (typeof body.retryAfterSec === 'number') {
+        err.retryAfterSec = body.retryAfterSec;
+      }
+      throw err;
+    }
+
+    return {
+      ok: true,
+      flow: body.flow,
+      provider: body.provider || 'msg91',
+      normalizedPhone: body.normalizedPhone || params.phone,
+      cooldownSec: typeof body.cooldownSec === 'number' ? body.cooldownSec : 30,
+    };
+  },
+
+  resendMsg91Otp: async (params: {
+    phone: string;
+    language?: string;
+    visitorKey?: string | null;
+  }): Promise<
+    | {
+        ok: true;
+        provider: 'msg91' | 'static_tester' | 'fixed_code';
+        normalizedPhone: string;
+        cooldownSec: number;
+      }
+    | {
+        ok: false;
+        fallbackToFirebase: true;
+        fallbackReason?: string;
+      }
+  > => {
+    const deviceId = (() => {
+      try {
+        return window.localStorage.getItem('divyantar_otp_device_id') || params.visitorKey || undefined;
+      } catch {
+        return params.visitorKey || undefined;
+      }
+    })();
+
+    const res = await fetch('/api/auth/msg91/resend', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(deviceId ? {'X-Device-Id': deviceId} : {}),
+      },
+      body: JSON.stringify({
+        phone: params.phone,
+        ...(params.language ? {language: params.language} : {}),
+        ...(deviceId ? {deviceId} : {}),
+        ...(params.visitorKey ? {visitorKey: params.visitorKey} : {}),
+      }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      provider?: 'msg91' | 'static_tester' | 'fixed_code';
+      normalizedPhone?: string;
+      cooldownSec?: number;
+      fallbackToFirebase?: boolean;
+      fallbackReason?: string;
+      retryAfterSec?: number;
+      code?: string;
+      error?: string;
+    };
+
+    if (body.fallbackToFirebase) {
+      return {
+        ok: false,
+        fallbackToFirebase: true,
+        fallbackReason: body.fallbackReason,
+      };
+    }
+
+    if (!res.ok || !body.ok) {
+      const err = new Error(body.error || 'Unable to resend OTP right now.') as Error & {
+        code?: string;
+        retryAfterSec?: number;
+      };
+      err.code = body.code || `http_${res.status}`;
+      if (typeof body.retryAfterSec === 'number') {
+        err.retryAfterSec = body.retryAfterSec;
+      }
+      throw err;
+    }
+
+    return {
+      ok: true,
+      provider: body.provider || 'msg91',
+      normalizedPhone: body.normalizedPhone || params.phone,
+      cooldownSec: typeof body.cooldownSec === 'number' ? body.cooldownSec : 30,
+    };
+  },
+
+  verifyMsg91Otp: async (params: {
+    phone: string;
+    otp: string;
+    language?: string;
+    visitorKey?: string | null;
+  }): Promise<{
     ok: true;
     uid: string;
     phone: string;
     normalizedPhone: string;
     preservedExistingUser: boolean;
+    isNewUser: boolean;
     sessionToken: string;
     customToken?: string;
+    sessionMode: 'firebase_custom_token' | 'beta_token';
     isAdmin: boolean;
     isGuide: boolean;
+    provider: 'msg91';
   }> => {
-    const res = await fetch('/api/auth/firebase-phone', {
+    const {firstTouch, lastTouch} = getFirstAndLastTouchAttribution();
+    const res = await fetch('/api/auth/msg91/verify', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({idToken}),
+      body: JSON.stringify({
+        phone: params.phone,
+        otp: params.otp,
+        ...(params.language ? {language: params.language} : {}),
+        ...(params.visitorKey ? {visitorKey: params.visitorKey} : {}),
+        firstTouch,
+        lastTouch,
+      }),
     });
     const body = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
@@ -1785,6 +1995,80 @@ export const api = {
       phone?: string;
       normalizedPhone?: string;
       preservedExistingUser?: boolean;
+      isNewUser?: boolean;
+      sessionToken?: string;
+      customToken?: string;
+      sessionMode?: 'firebase_custom_token' | 'beta_token';
+      isAdmin?: boolean;
+      isGuide?: boolean;
+      provider?: 'msg91';
+      retryAfterSec?: number;
+      code?: string;
+      error?: string;
+    };
+
+    if (!res.ok || !body.ok || !body.uid || !body.sessionToken) {
+      const err = new Error(body.error || 'Could not verify the code right now.') as Error & {
+        code?: string;
+        retryAfterSec?: number;
+      };
+      err.code = body.code || `http_${res.status}`;
+      if (typeof body.retryAfterSec === 'number') {
+        err.retryAfterSec = body.retryAfterSec;
+      }
+      throw err;
+    }
+
+    const preserved = Boolean(body.preservedExistingUser);
+    return {
+      ok: true,
+      uid: body.uid,
+      phone: body.phone || body.normalizedPhone || params.phone,
+      normalizedPhone: body.normalizedPhone || body.phone || params.phone,
+      preservedExistingUser: preserved,
+      isNewUser: typeof body.isNewUser === 'boolean' ? body.isNewUser : !preserved,
+      sessionToken: body.sessionToken,
+      ...(body.customToken ? {customToken: body.customToken} : {}),
+      sessionMode: body.sessionMode || (body.customToken ? 'firebase_custom_token' : 'beta_token'),
+      isAdmin: Boolean(body.isAdmin),
+      isGuide: Boolean(body.isGuide),
+      provider: 'msg91',
+    };
+  },
+
+  exchangeFirebasePhoneToken: async (
+    idToken: string,
+    visitorKey?: string | null
+  ): Promise<{
+    ok: true;
+    uid: string;
+    phone: string;
+    normalizedPhone: string;
+    preservedExistingUser: boolean;
+    isNewUser: boolean;
+    sessionToken: string;
+    customToken?: string;
+    isAdmin: boolean;
+    isGuide: boolean;
+  }> => {
+    const {firstTouch, lastTouch} = getFirstAndLastTouchAttribution();
+    const res = await fetch('/api/auth/firebase-phone', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        idToken,
+        ...(visitorKey ? {visitorKey} : {}),
+        firstTouch,
+        lastTouch,
+      }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      uid?: string;
+      phone?: string;
+      normalizedPhone?: string;
+      preservedExistingUser?: boolean;
+      isNewUser?: boolean;
       sessionToken?: string;
       customToken?: string;
       isAdmin?: boolean;
@@ -1799,12 +2083,14 @@ export const api = {
       err.code = body.code || `http_${res.status}`;
       throw err;
     }
+    const preserved = Boolean(body.preservedExistingUser);
     return {
       ok: true,
       uid: body.uid,
       phone: body.phone || body.normalizedPhone || '',
       normalizedPhone: body.normalizedPhone || body.phone || '',
-      preservedExistingUser: Boolean(body.preservedExistingUser),
+      preservedExistingUser: preserved,
+      isNewUser: typeof body.isNewUser === 'boolean' ? body.isNewUser : !preserved,
       sessionToken: body.sessionToken,
       ...(body.customToken ? {customToken: body.customToken} : {}),
       isAdmin: Boolean(body.isAdmin),
@@ -1832,7 +2118,8 @@ export const api = {
 
   fixedCodeLogin: async (
     phone: string,
-    code: string
+    code: string,
+    visitorKey?: string | null
   ): Promise<{
     ok: true;
     customToken?: string;
@@ -1840,14 +2127,22 @@ export const api = {
     sessionMode?: 'firebase_custom_token' | 'beta_token';
     uid: string;
     normalizedPhone: string;
+    isNewUser?: boolean;
     isAdmin: boolean;
     isGuide: boolean;
     testingOpenReport: boolean;
   }> => {
+    const {firstTouch, lastTouch} = getFirstAndLastTouchAttribution();
     const res = await fetch('/api/auth/fixed-code-login', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({phone, code}),
+      body: JSON.stringify({
+        phone,
+        code,
+        ...(visitorKey ? {visitorKey} : {}),
+        firstTouch,
+        lastTouch,
+      }),
     });
     const body = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
@@ -1858,6 +2153,7 @@ export const api = {
       sessionMode?: 'firebase_custom_token' | 'beta_token';
       uid?: string;
       normalizedPhone?: string;
+      isNewUser?: boolean;
       isAdmin?: boolean;
       isGuide?: boolean;
       testingOpenReport?: boolean;
@@ -1876,6 +2172,7 @@ export const api = {
       sessionMode?: 'firebase_custom_token' | 'beta_token';
       uid: string;
       normalizedPhone: string;
+      isNewUser?: boolean;
       isAdmin: boolean;
       isGuide: boolean;
       testingOpenReport: boolean;
@@ -1937,13 +2234,30 @@ export const api = {
       | 'hero_submit'
       | 'birth_details_done'
       | 'first_answer_shown'
-      | 'call_whatsapp_handoff_click',
+      | 'call_whatsapp_handoff_click'
+      | 'booking_view'
+      | 'details_done'
+      | 'checkout_open'
+      | 'payment_success'
+      | 'pre_booking_whatsapp'
+      | 'post_booking_whatsapp',
     visitorKey: string,
     idToken?: string | null,
     timeToFirstReadingMs?: number | null
   ) => {
-    const {landingPath, referrerDomain, fbclid, utmSource, utmMedium, utmCampaign, utmContent} =
-      getLandingAttribution();
+    const {
+      landingPath,
+      referrerDomain,
+      fbclid,
+      gclid,
+      utmSource,
+      utmMedium,
+      utmCampaign,
+      utmContent,
+      utmTerm,
+      inAppBrowser,
+    } = getLandingAttribution();
+    const deviceType = detectClientDeviceType();
     return fetchJson<{ok: boolean}>('/api/analytics/event', {
       method: 'POST',
       headers: {
@@ -1955,11 +2269,15 @@ export const api = {
         visitorKey,
         landingPath,
         referrerDomain,
+        ...(deviceType !== 'unknown' ? {deviceType} : {}),
         ...(fbclid ? {fbclid} : {}),
+        ...(gclid ? {gclid} : {}),
         ...(utmSource ? {utmSource} : {}),
         ...(utmMedium ? {utmMedium} : {}),
         ...(utmCampaign ? {utmCampaign} : {}),
         ...(utmContent ? {utmContent} : {}),
+        ...(utmTerm ? {utmTerm} : {}),
+        ...(inAppBrowser ? {inAppBrowser} : {}),
         ...(typeof timeToFirstReadingMs === 'number' ? {timeToFirstReadingMs} : {}),
       }),
     });
@@ -2854,6 +3172,7 @@ export const api = {
       productId: import('../types/v2BuildB.ts').RazorpayLaunchProductId;
       personId?: string;
       partnerId?: string;
+      callBookingDraft?: import('../types/ops.ts').CallBookingDraft;
     },
     idToken: string
   ) =>
@@ -2887,6 +3206,7 @@ export const api = {
       metaEventId?: string;
       state: import('../types/v2BuildB.ts').UserBillingState;
       purchase: import('../types/v2BuildB.ts').ClientPurchaseSummary;
+      callRequest?: CallRequestRecord | null;
     }>('/api/billing/razorpay/verify', {
       method: 'POST',
       headers: {
@@ -2955,6 +3275,8 @@ export const api = {
       alreadyGranted: boolean;
       message: string;
       metaEventId?: string;
+      metaPurchaseEventId?: string;
+      isFirstCharge?: boolean;
       subscription: import('../types/v2BuildB.ts').ClientSubscriptionSummary;
       state: import('../types/v2BuildB.ts').UserBillingState;
     }>('/api/billing/razorpay/subscription/verify', {

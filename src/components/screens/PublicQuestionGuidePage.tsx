@@ -250,7 +250,7 @@ export const PublicQuestionGuidePage: React.FC<PublicQuestionGuidePageProps> = (
               See your own career timing windows
             </h2>
             <p className="text-sm text-[#D4D5EE]">
-              Your first kundli question is free — calculated from your exact birth details.
+              Your first kundli question is free, worked out from your exact birth details.
             </p>
           </div>
           <a

@@ -1,9 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
-  GoogleAuthProvider,
+  getRedirectResult,
   onAuthStateChanged,
-  signInWithPopup,
-  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -25,7 +23,16 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import {consoleAuth} from '../../lib/firebase';
+import {api} from '../../lib/api';
+import {
+  buildBetaAuthUser,
+  clearStoredBetaSession,
+  getActiveAuthUser,
+  getStoredBetaSession,
+  subscribeBetaSession,
+  type ActiveAuthUser,
+} from '../../lib/betaSession';
+import {consoleAuth, ensureConsoleAuthPersistence} from '../../lib/firebase';
 import {getUserFacingAreaLabel} from '../../lib/i18n';
 import {ConsoleApiError, consoleDataApi} from '../../lib/consoleDataApi';
 import type {
@@ -41,14 +48,24 @@ import type {
   ConsoleSafetyLogResponse,
   ConsoleSourceDb,
   ConsoleUserDetailResponse,
+  ConsoleUserSortField,
   ConsoleUsersResponse,
   ConsoleVerdictAuditResponse,
 } from '../../types/consoleData';
+import {STANDARD_SOURCE_OPTIONS} from '../../../config/sourceAttribution';
 import {StructuredAnswerViewer} from '../console/StructuredAnswerViewer';
 import {
   QuestionDetailModal,
   type QuestionDetailTab,
 } from '../console/QuestionDetailModal';
+import {EraseUserByPhoneModal} from '../console/EraseUserByPhoneModal';
+import {
+  ConsoleNoAccessCard,
+  ConsoleSignInCard,
+  extractConsoleAuthError,
+  maskConsolePhone,
+  startGoogleConsoleSignIn,
+} from '../console/ConsoleAuthGate';
 
 type ConsoleTab =
   | 'overview'
@@ -155,18 +172,43 @@ function formatCost(usd: number | null): string {
   return `₹${(usd * INR_PER_USD).toFixed(2)}`;
 }
 
-export const ConsoleDataPage: React.FC = () => {
+export interface ConsoleDataPageProps {
+  initialTab?: ConsoleTab;
+}
+
+function resolveInitialConsoleTab(explicit?: ConsoleTab): ConsoleTab {
+  if (explicit) return explicit;
+  if (typeof window !== 'undefined') {
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    if (
+      tabParam === 'overview' ||
+      tabParam === 'users' ||
+      tabParam === 'questions' ||
+      tabParam === 'safety' ||
+      tabParam === 'access'
+    ) {
+      return tabParam;
+    }
+  }
+  return 'overview';
+}
+
+export const ConsoleDataPage: React.FC<ConsoleDataPageProps> = ({initialTab}) => {
   // Auth state
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [activeAuthUser, setActiveAuthUser] = useState<ActiveAuthUser | null>(null);
   const [idToken, setIdToken] = useState<string | null>(null);
   const [me, setMe] = useState<ConsoleMeResponse | null>(null);
-  const [noAccessEmail, setNoAccessEmail] = useState<string | null>(null);
+  const [noAccessIdentity, setNoAccessIdentity] = useState<{
+    maskedPhone: string | null;
+    email: string | null;
+  } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
   // Navigation & Global Toggles
-  const [activeTab, setActiveTab] = useState<ConsoleTab>('overview');
+  const [activeTab, setActiveTab] = useState<ConsoleTab>(() => resolveInitialConsoleTab(initialTab));
   const [includeTestData, setIncludeTestData] = useState(false);
   const [includeBeta1, setIncludeBeta1] = useState(false);
 
@@ -182,6 +224,11 @@ export const ConsoleDataPage: React.FC = () => {
   const [userFrom, setUserFrom] = useState('');
   const [userTo, setUserTo] = useState('');
   const [userLang, setUserLang] = useState('all');
+  const [userSource, setUserSource] = useState('all');
+  const [userCampaignInput, setUserCampaignInput] = useState('');
+  const [userCampaignApplied, setUserCampaignApplied] = useState('');
+  const [userSortBy, setUserSortBy] = useState<ConsoleUserSortField>('signedUpAt');
+  const [userSortDir, setUserSortDir] = useState<'asc' | 'desc'>('desc');
   const [userCursorStack, setUserCursorStack] = useState<Array<string | null>>([null]);
 
   // User Detail state
@@ -221,56 +268,161 @@ export const ConsoleDataPage: React.FC = () => {
   const [newAdminRole, setNewAdminRole] = useState<ConsoleRole>('astrologer');
   const [accessStatusMsg, setAccessStatusMsg] = useState<string | null>(null);
 
-  // Shared error / export busy
+  // Shared error / export busy / owner privacy erasure modal
   const [pageError, setPageError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
+  const [eraseModalOpen, setEraseModalOpen] = useState(false);
 
-  // Bootstrap auth token & verify allowlist via /api/console/data/me
-  const verifySessionWithToken = useCallback(async (token: string, fallbackEmail?: string | null) => {
-    setAuthError(null);
-    setNoAccessEmail(null);
-    try {
-      const profile = await consoleDataApi.getMe(token);
-      setIdToken(token);
-      setMe(profile);
-    } catch (err) {
-      setMe(null);
-      setIdToken(null);
-      if (err instanceof ConsoleApiError && err.status === 403) {
-        setNoAccessEmail(fallbackEmail || 'this account');
-      } else {
-        setAuthError(err instanceof Error ? err.message : 'Unable to verify console access.');
+  // Bootstrap auth token & verify allowlist via syncAuthRole (grantAdminRoleIfAllowed) + /api/console/data/me
+  const verifySessionWithToken = useCallback(
+    async (
+      initialToken: string,
+      opts?: {
+        activeUser?: ActiveAuthUser | null;
+        email?: string | null;
+        phone?: string | null;
       }
-    } finally {
+    ) => {
+      setAuthError(null);
+      setNoAccessIdentity(null);
+      let token = initialToken;
+      try {
+        try {
+          const sync = await api.syncAuthRole(token);
+          if (
+            sync.refreshTokenRequired &&
+            opts?.activeUser &&
+            !opts.activeUser.isBetaTokenSession
+          ) {
+            token = await opts.activeUser.getIdToken(true);
+          }
+        } catch {
+          // Non-fatal: still check /api/console/data/me
+        }
+        const profile = await consoleDataApi.getMe(token);
+        setIdToken(token);
+        setMe(profile);
+      } catch (err) {
+        setMe(null);
+        setIdToken(null);
+        if (err instanceof ConsoleApiError && err.status === 403) {
+          setNoAccessIdentity({
+            maskedPhone: opts?.phone ? maskConsolePhone(opts.phone) : null,
+            email: opts?.email || null,
+          });
+        } else {
+          setAuthError(err instanceof Error ? err.message : 'Unable to verify console access.');
+        }
+      } finally {
+        setAuthReady(true);
+      }
+    },
+    []
+  );
+
+  const verifyCurrentSession = useCallback(async () => {
+    const active = getActiveAuthUser();
+    setFirebaseUser(consoleAuth.currentUser);
+    setActiveAuthUser(active);
+    if (!active) {
+      setIdToken(null);
+      setMe(null);
+      setNoAccessIdentity(null);
+      setAuthReady(true);
+      return;
+    }
+    try {
+      const token = await active.getIdToken();
+      await verifySessionWithToken(token, {
+        activeUser: active,
+        email: active.email,
+        phone: active.phoneNumber,
+      });
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Failed to fetch auth token.');
       setAuthReady(true);
     }
-  }, []);
+  }, [verifySessionWithToken]);
 
   useEffect(() => {
     // Dev-only verification hook (stripped completely from production builds by Vite)
     if (import.meta.env.DEV && typeof window !== 'undefined' && window.__DIVYANTAR_CONSOLE_PREVIEW_TOKEN__) {
-      void verifySessionWithToken(window.__DIVYANTAR_CONSOLE_PREVIEW_TOKEN__, 'preview@divyantar.app');
+      void verifySessionWithToken(window.__DIVYANTAR_CONSOLE_PREVIEW_TOKEN__, {
+        email: 'preview@divyantar.app',
+      });
       return;
     }
 
-    const unsub = onAuthStateChanged(consoleAuth, async (u) => {
-      setFirebaseUser(u);
-      if (!u) {
-        setIdToken(null);
-        setMe(null);
-        setNoAccessEmail(null);
-        setAuthReady(true);
-        return;
-      }
-      try {
-        const token = await u.getIdToken();
-        await verifySessionWithToken(token, u.email);
-      } catch (err) {
-        setAuthError(err instanceof Error ? err.message : 'Failed to fetch auth token.');
-        setAuthReady(true);
-      }
-    });
-    return () => unsub();
+    let mounted = true;
+    let unsubFb: (() => void) | null = null;
+    let unsubBeta: (() => void) | null = null;
+
+    void ensureConsoleAuthPersistence()
+      .catch(() => {})
+      .then(() => getRedirectResult(consoleAuth).catch(() => null))
+      .then(() => {
+        if (!mounted) return;
+        unsubFb = onAuthStateChanged(consoleAuth, async (u) => {
+          if (!mounted) return;
+          setFirebaseUser(u);
+          const resolvedActive = u
+            ? getActiveAuthUser()
+            : (() => {
+                const beta = getStoredBetaSession();
+                return beta ? buildBetaAuthUser(beta) : null;
+              })();
+          setActiveAuthUser(resolvedActive);
+          if (!resolvedActive) {
+            setIdToken(null);
+            setMe(null);
+            setNoAccessIdentity(null);
+            setAuthReady(true);
+            return;
+          }
+          try {
+            const token = await resolvedActive.getIdToken();
+            await verifySessionWithToken(token, {
+              activeUser: resolvedActive,
+              email: resolvedActive.email,
+              phone: resolvedActive.phoneNumber,
+            });
+          } catch (err) {
+            setAuthError(err instanceof Error ? err.message : 'Failed to fetch auth token.');
+            setAuthReady(true);
+          }
+        });
+
+        unsubBeta = subscribeBetaSession((session) => {
+          if (!mounted || consoleAuth.currentUser) return;
+          const resolvedActive = session ? buildBetaAuthUser(session) : null;
+          setActiveAuthUser(resolvedActive);
+          if (!resolvedActive) {
+            setIdToken(null);
+            setMe(null);
+            setNoAccessIdentity(null);
+            setAuthReady(true);
+            return;
+          }
+          void resolvedActive
+            .getIdToken()
+            .then((token) =>
+              verifySessionWithToken(token, {
+                activeUser: resolvedActive,
+                email: resolvedActive.email,
+                phone: resolvedActive.phoneNumber,
+              })
+            )
+            .catch(() => {
+              setAuthReady(true);
+            });
+        });
+      });
+
+    return () => {
+      mounted = false;
+      if (unsubFb) unsubFb();
+      if (unsubBeta) unsubBeta();
+    };
   }, [verifySessionWithToken]);
 
   const getFreshToken = useCallback(async (): Promise<string> => {
@@ -282,32 +434,27 @@ export const ConsoleDataPage: React.FC = () => {
       setIdToken(t);
       return t;
     }
+    if (activeAuthUser) {
+      const t = await activeAuthUser.getIdToken();
+      setIdToken(t);
+      return t;
+    }
     if (idToken) return idToken;
     throw new Error('Not signed in');
-  }, [firebaseUser, idToken]);
+  }, [firebaseUser, activeAuthUser, idToken]);
 
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
     setAuthError(null);
-    setNoAccessEmail(null);
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({prompt: 'select_account'});
+    setNoAccessIdentity(null);
     try {
-      const cred = await signInWithPopup(consoleAuth, provider);
-      const token = await cred.user.getIdToken();
-      await verifySessionWithToken(token, cred.user.email);
-    } catch (err) {
-      const code = (err as {code?: string})?.code || '';
-      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-        try {
-          await signInWithRedirect(consoleAuth, provider);
-          return;
-        } catch (redirErr) {
-          setAuthError(redirErr instanceof Error ? redirErr.message : 'Google sign-in failed.');
-        }
-      } else if (code !== 'auth/popup-closed-by-user') {
-        setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      const flow = await startGoogleConsoleSignIn();
+      if (flow === 'popup') {
+        await verifyCurrentSession();
       }
+    } catch (err) {
+      const friendly = extractConsoleAuthError(err);
+      if (friendly) setAuthError(friendly);
     } finally {
       setSigningIn(false);
     }
@@ -318,9 +465,12 @@ export const ConsoleDataPage: React.FC = () => {
       delete window.__DIVYANTAR_CONSOLE_PREVIEW_TOKEN__;
     }
     await signOut(consoleAuth).catch(() => {});
+    clearStoredBetaSession();
+    setFirebaseUser(null);
+    setActiveAuthUser(null);
     setMe(null);
     setIdToken(null);
-    setNoAccessEmail(null);
+    setNoAccessIdentity(null);
     setAuthError(null);
   };
 
@@ -354,6 +504,10 @@ export const ConsoleDataPage: React.FC = () => {
         from: userFrom || undefined,
         to: userTo || undefined,
         language: userLang !== 'all' ? userLang : undefined,
+        source: userSource !== 'all' ? userSource : undefined,
+        campaign: userCampaignApplied || undefined,
+        sortBy: userSortBy,
+        sortDir: userSortDir,
         includeTestData,
         includeBeta1,
       });
@@ -371,6 +525,10 @@ export const ConsoleDataPage: React.FC = () => {
     userFrom,
     userTo,
     userLang,
+    userSource,
+    userCampaignApplied,
+    userSortBy,
+    userSortDir,
     includeTestData,
     includeBeta1,
   ]);
@@ -518,6 +676,10 @@ export const ConsoleDataPage: React.FC = () => {
         from: userFrom || undefined,
         to: userTo || undefined,
         language: userLang !== 'all' ? userLang : undefined,
+        source: userSource !== 'all' ? userSource : undefined,
+        campaign: userCampaignApplied || undefined,
+        sortBy: userSortBy,
+        sortDir: userSortDir,
         includeTestData,
         includeBeta1,
         bom: true,
@@ -660,88 +822,49 @@ export const ConsoleDataPage: React.FC = () => {
   }, [activeTab, userDetail, selectedUid]);
 
   // -------------------------------------------------------------------------
-  // Auth loading / Google Sign-in / No Access states
+  // Auth loading / Phone OTP & Google Sign-in / No Access states
   // -------------------------------------------------------------------------
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#0E1030] text-[#FBF5E6] flex items-center justify-center p-6">
-        <div className="text-sm text-[#B9BBDD]">Verifying Divyantar Console session…</div>
+      <div
+        data-testid="console-auth-loader"
+        role="status"
+        aria-live="polite"
+        className="dv-console-dark min-h-screen bg-[#0E1030] text-[#FBF5E6] flex items-center justify-center p-6"
+      >
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="h-7 w-7 rounded-full border-2 border-[#F2A93B]/30 border-t-[#F2A93B] animate-spin" />
+          <div className="text-sm text-[#B9BBDD]">Verifying Divyantar Console session…</div>
+        </div>
       </div>
     );
   }
 
-  if (noAccessEmail) {
+  if (noAccessIdentity) {
     return (
-      <div className="min-h-screen bg-[#0E1030] text-[#FBF5E6] flex items-center justify-center p-5">
-        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#161942] p-6 space-y-4">
-          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#E5484D]">
-            Divyantar Console
-          </div>
-          <h1 className="font-serif text-2xl text-[#FBF5E6]">No access</h1>
-          <p className="text-sm text-[#B9BBDD] leading-relaxed">
-            <span className="text-[#FBF5E6] font-medium">{noAccessEmail}</span> is not in the
-            Divyantar Console allowlist. Ask an owner to add your Google email with a role.
-          </p>
-          <div className="flex items-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#F2A93B] text-[#0E1030] text-sm font-semibold hover:bg-[#F7BD62] transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-              Switch Google account
-            </button>
-            <a
-              href="/"
-              className="text-sm text-[#B9BBDD] hover:text-[#FBF5E6] transition-colors"
-            >
-              Back to app
-            </a>
-          </div>
-        </div>
-      </div>
+      <ConsoleNoAccessCard
+        theme="dark"
+        maskedPhone={noAccessIdentity.maskedPhone}
+        signedInEmail={noAccessIdentity.email}
+        onSignOut={handleSignOut}
+        detailMessage="This account is not in the Divyantar Console allowlist. Ask an owner to grant access or sign in with another number."
+      />
     );
   }
 
   if (!me) {
     return (
-      <div className="min-h-screen bg-[#0E1030] text-[#FBF5E6] flex items-center justify-center p-5">
-        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#161942] p-6 space-y-5">
-          <div className="space-y-1.5">
-            <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[#F2A93B]">
-              Divyantar Console
-            </div>
-            <h1 className="font-serif text-2xl text-[#FBF5E6]">Private Data Viewer</h1>
-            <p className="text-sm text-[#B9BBDD] leading-relaxed">
-              Sign in with your allowlisted Google account to view users, kundli profiles,
-              questions, and operational metrics.
-            </p>
-          </div>
-
-          {authError && (
-            <div className="rounded-lg border border-[#E5484D]/40 bg-[#E5484D]/10 px-3.5 py-2.5 text-xs text-[#F9B4B6]">
-              {authError}
-            </div>
-          )}
-
-          <button
-            type="button"
-            disabled={signingIn}
-            onClick={handleGoogleSignIn}
-            className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-[#F2A93B] text-[#0E1030] text-sm font-semibold hover:bg-[#F7BD62] disabled:opacity-60 transition-colors cursor-pointer"
-          >
-            {signingIn ? 'Signing in…' : 'Sign in with Google'}
-          </button>
-
-          <div className="text-xs text-[#868AB4] pt-1 border-t border-white/10 flex items-center justify-between">
-            <span>Server-verified allowlist · Zero LLM cost</span>
-            <a href="/" className="text-[#B9BBDD] hover:text-[#FBF5E6]">
-              App →
-            </a>
-          </div>
-        </div>
-      </div>
+      <ConsoleSignInCard
+        theme="dark"
+        title="Sign in to Divyantar Console"
+        subtitle="Use your authorized Google account (admin or astrologer) to open the Divyantar Data Console."
+        onSignedIn={verifyCurrentSession}
+        allowGoogleSignIn
+        onGoogleSignIn={handleGoogleSignIn}
+        googleSigningIn={signingIn}
+        externalError={authError}
+      />
     );
   }
 
@@ -756,9 +879,9 @@ export const ConsoleDataPage: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#0E1030] text-[#FBF5E6] flex flex-col lg:flex-row overflow-x-hidden">
+    <div className="dv-console-dark h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-[#0E1030] text-[#FBF5E6] flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 border-r border-white/10 bg-[#12153A] min-h-screen sticky top-0">
+      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:h-full lg:shrink-0 border-r border-white/10 bg-[#12153A] overflow-y-auto">
         <div className="px-5 py-5 border-b border-white/10">
           <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#F2A93B]">
             Divyantar
@@ -767,6 +890,13 @@ export const ConsoleDataPage: React.FC = () => {
           <div className="text-[11px] text-[#868AB4] mt-1 font-mono truncate">
             {me.databaseId}
           </div>
+          <a
+            href="/console"
+            className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#F2A93B] hover:text-[#FFD27D]"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Analytics Dashboard
+          </a>
         </div>
 
         <nav className="flex-1 p-3 space-y-1">
@@ -810,14 +940,20 @@ export const ConsoleDataPage: React.FC = () => {
       </aside>
 
       {/* Main workspace */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div
+        data-testid="console-main-scroll"
+        tabIndex={0}
+        className="flex-1 min-w-0 min-h-0 h-full overflow-y-auto overscroll-y-contain flex flex-col focus:outline-none"
+      >
         {/* Top bar (Mobile + Desktop) */}
         <header className="sticky top-0 z-20 bg-[#0E1030]/95 backdrop-blur border-b border-white/10 px-4 lg:px-6 py-3">
           <div className="max-w-[1160px] mx-auto flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-xs text-[#868AB4]">
-                  <span className="lg:hidden font-semibold text-[#F2A93B]">Divyantar Console</span>
+                  <a href="/console" className="lg:hidden font-semibold text-[#F2A93B] hover:underline">
+                    Divyantar Console
+                  </a>
                   <span className="lg:hidden">/</span>
                   <span className="text-[#FBF5E6] font-medium truncate">{activeBreadcrumb}</span>
                 </div>
@@ -1141,7 +1277,7 @@ export const ConsoleDataPage: React.FC = () => {
                           <div className="text-[11px] text-[#868AB4]">Partly</div>
                         </div>
                         <div className="rounded-lg bg-[#0E1030]/70 border border-white/5 p-2.5">
-                          <div className="text-lg font-semibold text-[#E5484D] tabular-nums">
+                          <div className="text-lg font-semibold text-[#FF8A8E] tabular-nums">
                             {overview?.ratingBreakdown.not_really ?? 0}
                           </div>
                           <div className="text-[11px] text-[#868AB4]">Not really</div>
@@ -1172,17 +1308,31 @@ export const ConsoleDataPage: React.FC = () => {
                     </p>
                   </div>
 
-                  {me.canDownloadCsv && (
-                    <button
-                      type="button"
-                      disabled={exporting !== null}
-                      onClick={handleDownloadUsersCsv}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/15 bg-[#1C2052] text-xs font-medium text-[#FBF5E6] hover:border-[#F2A93B]/50 disabled:opacity-50 whitespace-nowrap cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5 text-[#F2A93B]" />
-                      {exporting === 'users' ? 'Exporting…' : 'Download CSV'}
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {me.role === 'owner' && (
+                      <button
+                        type="button"
+                        data-testid="console-erase-user-btn"
+                        onClick={() => setEraseModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E5484D]/45 bg-[#E5484D]/12 text-xs font-medium text-[#F9B4B6] hover:bg-[#E5484D]/22 whitespace-nowrap cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-[#FF8A8E]" />
+                        Erase user data
+                      </button>
+                    )}
+
+                    {me.canDownloadCsv && (
+                      <button
+                        type="button"
+                        disabled={exporting !== null}
+                        onClick={handleDownloadUsersCsv}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/15 bg-[#1C2052] text-xs font-medium text-[#FBF5E6] hover:border-[#F2A93B]/50 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[#F2A93B]" />
+                        {exporting === 'users' ? 'Exporting…' : 'Download CSV'}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Filters bar */}
@@ -1191,10 +1341,11 @@ export const ConsoleDataPage: React.FC = () => {
                     e.preventDefault();
                     setUserCursorStack([null]);
                     setUserSearchApplied(userSearchInput.trim());
+                    setUserCampaignApplied(userCampaignInput.trim());
                   }}
                   className="rounded-xl border border-white/10 bg-[#161942] p-3.5 grid grid-cols-2 lg:grid-cols-12 gap-2.5 items-end"
                 >
-                  <div className="col-span-2 lg:col-span-4">
+                  <div className="col-span-2 lg:col-span-3">
                     <label className="block text-[11px] text-[#868AB4] mb-1">
                       Search name or phone
                     </label>
@@ -1205,9 +1356,135 @@ export const ConsoleDataPage: React.FC = () => {
                         value={userSearchInput}
                         onChange={(e) => setUserSearchInput(e.target.value)}
                         placeholder={me.role === 'analyst' ? 'Initials or UID…' : 'Name or phone…'}
-                        className="w-full pl-8 pr-3 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6] placeholder-[#6B6F99] focus:outline-none focus:border-[#F2A93B]/60"
+                        className="w-full pl-8 pr-3 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6] placeholder-[#A6ABD4] focus:outline-none focus:border-[#F2A93B]/60"
                       />
                     </div>
+                  </div>
+
+                  <div className="col-span-1 lg:col-span-2">
+                    <label className="block text-[11px] text-[#868AB4] mb-1">Source</label>
+                    <select
+                      aria-label="Filter by source"
+                      value={userSource}
+                      onChange={(e) => {
+                        setUserCursorStack([null]);
+                        setUserSource(e.target.value);
+                      }}
+                      className="w-full px-2.5 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6]"
+                    >
+                      <option value="all">All sources</option>
+                      {Array.from(
+                        new Set([...STANDARD_SOURCE_OPTIONS, ...(usersData?.availableSources ?? [])])
+                      ).map((src) => (
+                        <option key={src} value={src}>
+                          {src}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="col-span-1 lg:col-span-2">
+                    <label className="block text-[11px] text-[#868AB4] mb-1">Campaign</label>
+                    <input
+                      type="text"
+                      aria-label="Filter by campaign"
+                      value={userCampaignInput}
+                      onChange={(e) => setUserCampaignInput(e.target.value)}
+                      placeholder="utm_campaign…"
+                      className="w-full px-2.5 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6] placeholder-[#A6ABD4]"
+                    />
+                  </div>
+
+                  <div className="col-span-1 lg:col-span-2">
+                    <label className="block text-[11px] text-[#868AB4] mb-1">Sort by</label>
+                    <div className="flex gap-1">
+                      <select
+                        aria-label="Sort users by"
+                        value={userSortBy}
+                        onChange={(e) => {
+                          setUserCursorStack([null]);
+                          setUserSortBy(e.target.value as ConsoleUserSortField);
+                        }}
+                        className="flex-1 min-w-0 px-2 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6]"
+                      >
+                        <option value="signedUpAt">Signup date</option>
+                        <option value="lastActiveAt">Last active</option>
+                        <option value="source">Source</option>
+                        <option value="campaign">Campaign</option>
+                        <option value="questionsCount">Questions</option>
+                        <option value="purchasesCount">Purchases</option>
+                        <option value="revenueInr">Revenue</option>
+                      </select>
+                      <button
+                        type="button"
+                        aria-label="Toggle sort direction"
+                        onClick={() => {
+                          setUserCursorStack([null]);
+                          setUserSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+                        }}
+                        className="px-2 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#F2A93B] cursor-pointer"
+                        title={userSortDir === 'desc' ? 'Descending' : 'Ascending'}
+                      >
+                        {userSortDir === 'desc' ? '↓' : '↑'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="col-span-1 lg:col-span-1">
+                    <label className="block text-[11px] text-[#868AB4] mb-1">Lang</label>
+                    <select
+                      value={userLang}
+                      onChange={(e) => {
+                        setUserCursorStack([null]);
+                        setUserLang(e.target.value);
+                      }}
+                      className="w-full px-2 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6]"
+                    >
+                      {LANGUAGE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="col-span-2 lg:col-span-2 flex gap-1.5">
+                    <button
+                      type="submit"
+                      className="flex-1 px-3 py-2 rounded-lg bg-[#F2A93B] text-[#0E1030] text-xs font-semibold hover:bg-[#F7BD62] cursor-pointer"
+                    >
+                      Apply
+                    </button>
+                    {(userSearchInput ||
+                      userSearchApplied ||
+                      userFrom ||
+                      userTo ||
+                      userLang !== 'all' ||
+                      userSource !== 'all' ||
+                      userCampaignInput ||
+                      userCampaignApplied ||
+                      userSortBy !== 'signedUpAt' ||
+                      userSortDir !== 'desc') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserSearchInput('');
+                          setUserSearchApplied('');
+                          setUserFrom('');
+                          setUserTo('');
+                          setUserLang('all');
+                          setUserSource('all');
+                          setUserCampaignInput('');
+                          setUserCampaignApplied('');
+                          setUserSortBy('signedUpAt');
+                          setUserSortDir('desc');
+                          setUserCursorStack([null]);
+                        }}
+                        className="px-2.5 py-2 rounded-lg border border-white/10 text-xs text-[#B9BBDD] hover:text-[#FBF5E6] cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
                   </div>
 
                   <div className="col-span-1 lg:col-span-2">
@@ -1219,7 +1496,7 @@ export const ConsoleDataPage: React.FC = () => {
                         setUserCursorStack([null]);
                         setUserFrom(e.target.value);
                       }}
-                      className="w-full px-2.5 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6]"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6]"
                     />
                   </div>
 
@@ -1232,51 +1509,8 @@ export const ConsoleDataPage: React.FC = () => {
                         setUserCursorStack([null]);
                         setUserTo(e.target.value);
                       }}
-                      className="w-full px-2.5 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6]"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6]"
                     />
-                  </div>
-
-                  <div className="col-span-1 lg:col-span-2">
-                    <label className="block text-[11px] text-[#868AB4] mb-1">Language</label>
-                    <select
-                      value={userLang}
-                      onChange={(e) => {
-                        setUserCursorStack([null]);
-                        setUserLang(e.target.value);
-                      }}
-                      className="w-full px-2.5 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6]"
-                    >
-                      {LANGUAGE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="col-span-1 lg:col-span-2 flex gap-2">
-                    <button
-                      type="submit"
-                      className="flex-1 px-3 py-2 rounded-lg bg-[#F2A93B] text-[#0E1030] text-xs font-semibold hover:bg-[#F7BD62] cursor-pointer"
-                    >
-                      Apply
-                    </button>
-                    {(userSearchInput || userSearchApplied || userFrom || userTo || userLang !== 'all') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUserSearchInput('');
-                          setUserSearchApplied('');
-                          setUserFrom('');
-                          setUserTo('');
-                          setUserLang('all');
-                          setUserCursorStack([null]);
-                        }}
-                        className="px-2.5 py-2 rounded-lg border border-white/10 text-xs text-[#B9BBDD] hover:text-[#FBF5E6]"
-                      >
-                        Reset
-                      </button>
-                    )}
                   </div>
                 </form>
 
@@ -1288,20 +1522,21 @@ export const ConsoleDataPage: React.FC = () => {
                         <tr className="border-b border-white/10 bg-[#12153A] text-[11px] uppercase tracking-wider text-[#868AB4]">
                           <th className="py-3 px-3.5 font-medium">Name</th>
                           <th className="py-3 px-3 font-medium">Phone</th>
-                          <th className="py-3 px-3 font-medium">DOB</th>
-                          <th className="py-3 px-3 font-medium">Birth Time</th>
-                          <th className="py-3 px-3 font-medium">Place</th>
+                          <th className="py-3 px-3 font-medium">Source</th>
+                          <th className="py-3 px-3 font-medium">Campaign</th>
+                          <th className="py-3 px-3 font-medium">Landing page</th>
+                          <th className="py-3 px-3 font-medium">Signup date</th>
                           <th className="py-3 px-3 font-medium">Lang</th>
-                          <th className="py-3 px-3 font-medium">Signed Up</th>
-                          <th className="py-3 px-3 font-medium">Last Active</th>
-                          <th className="py-3 px-3 font-medium text-right">Asks</th>
-                          <th className="py-3 px-3.5 font-medium text-right">Family</th>
+                          <th className="py-3 px-3 font-medium text-right">Questions</th>
+                          <th className="py-3 px-3 font-medium text-right">Purchases</th>
+                          <th className="py-3 px-3 font-medium text-right">Revenue (INR)</th>
+                          <th className="py-3 px-3.5 font-medium">Last active</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
                         {usersLoading ? (
                           <tr>
-                            <td colSpan={10} className="py-10 text-center text-[#868AB4]">
+                            <td colSpan={11} className="py-10 text-center text-[#868AB4]">
                               Loading users…
                             </td>
                           </tr>
@@ -1321,37 +1556,46 @@ export const ConsoleDataPage: React.FC = () => {
                               <td className="py-3 px-3 font-mono tabular-nums text-[#D6D8F2] whitespace-nowrap">
                                 {u.phone}
                               </td>
-                              <td className="py-3 px-3 tabular-nums text-[#B9BBDD] whitespace-nowrap">
-                                {u.dob}
-                              </td>
-                              <td className="py-3 px-3 tabular-nums text-[#B9BBDD] whitespace-nowrap">
-                                <span className={u.birthTime === 'unknown' ? 'text-[#F0B44C]' : ''}>
-                                  {u.birthTime}
+                              <td className="py-3 px-3 text-[#FBF5E6] whitespace-nowrap">
+                                <span
+                                  className={
+                                    u.source === 'Unknown (before tracking)'
+                                      ? 'text-[#868AB4]'
+                                      : 'text-[#F2A93B]'
+                                  }
+                                >
+                                  {u.source}
                                 </span>
                               </td>
-                              <td className="py-3 px-3 text-[#B9BBDD] max-w-[140px] truncate">
-                                {u.birthPlace}
+                              <td className="py-3 px-3 text-[#B9BBDD] max-w-[130px] truncate">
+                                {u.campaign || '—'}
                               </td>
-                              <td className="py-3 px-3 text-[#B9BBDD] whitespace-nowrap">
-                                {formatLanguageShort(u.language)}
+                              <td className="py-3 px-3 font-mono text-[11px] text-[#B9BBDD] max-w-[140px] truncate">
+                                {u.landingPage || '—'}
                               </td>
                               <td className="py-3 px-3 tabular-nums text-[#868AB4] whitespace-nowrap">
                                 {formatDateShort(u.signedUpAt)}
                               </td>
-                              <td className="py-3 px-3 tabular-nums text-[#868AB4] whitespace-nowrap">
-                                {formatDateShort(u.lastActiveAt)}
+                              <td className="py-3 px-3 text-[#B9BBDD] whitespace-nowrap">
+                                {formatLanguageShort(u.language)}
                               </td>
                               <td className="py-3 px-3 font-mono tabular-nums text-right text-[#F2A93B]">
                                 {u.questionsCount}
                               </td>
-                              <td className="py-3 px-3.5 font-mono tabular-nums text-right text-[#D6D8F2]">
-                                {u.familyMembersCount}
+                              <td className="py-3 px-3 font-mono tabular-nums text-right text-[#D6D8F2]">
+                                {u.purchasesCount}
+                              </td>
+                              <td className="py-3 px-3 font-mono tabular-nums text-right text-[#4FCB8A]">
+                                ₹{Math.round(u.revenueInr || 0).toLocaleString('en-IN')}
+                              </td>
+                              <td className="py-3 px-3.5 tabular-nums text-[#868AB4] whitespace-nowrap">
+                                {formatDateShort(u.lastActiveAt)}
                               </td>
                             </tr>
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={10} className="py-10 text-center text-[#868AB4]">
+                            <td colSpan={11} className="py-10 text-center text-[#868AB4]">
                               No users match these filters.
                             </td>
                           </tr>
@@ -1385,27 +1629,26 @@ export const ConsoleDataPage: React.FC = () => {
                             </div>
                           </div>
                           <div className="text-right shrink-0">
-                            <div className="text-xs font-mono text-[#F2A93B] tabular-nums">
-                              {u.questionsCount} asks
+                            <div className="text-xs font-mono text-[#4FCB8A] tabular-nums">
+                              ₹{Math.round(u.revenueInr || 0).toLocaleString('en-IN')} ({u.purchasesCount})
                             </div>
-                            <div className="text-[11px] text-[#868AB4] tabular-nums">
-                              {u.familyMembersCount} family
+                            <div className="text-[11px] font-mono text-[#F2A93B] tabular-nums">
+                              {u.questionsCount} questions
                             </div>
                           </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-[#B9BBDD] pt-2 border-t border-white/5">
                           <div className="truncate">
-                            <span className="text-[#868AB4]">DOB:</span> {u.dob}
+                            <span className="text-[#868AB4]">Source:</span>{' '}
+                            <span className="text-[#F2A93B]">{u.source}</span>
                           </div>
                           <div className="truncate">
-                            <span className="text-[#868AB4]">Time:</span>{' '}
-                            <span className={u.birthTime === 'unknown' ? 'text-[#F0B44C]' : ''}>
-                              {u.birthTime}
-                            </span>
+                            <span className="text-[#868AB4]">Campaign:</span> {u.campaign || '—'}
                           </div>
-                          <div className="truncate">
-                            <span className="text-[#868AB4]">Place:</span> {u.birthPlace}
+                          <div className="truncate col-span-2 font-mono text-[10px]">
+                            <span className="text-[#868AB4] font-sans">Landing:</span>{' '}
+                            {u.landingPage || '—'}
                           </div>
                           <div className="truncate">
                             <span className="text-[#868AB4]">Lang:</span>{' '}
@@ -1476,12 +1719,24 @@ export const ConsoleDataPage: React.FC = () => {
                     <ArrowLeft className="w-4 h-4" />
                     Back to Users
                   </button>
-                  {selectedUid && (
-                    <span className="text-[11px] font-mono text-[#868AB4] truncate">
-                      UID: {selectedUid}
-                    </span>
-                  )}
-                </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {selectedUid && (
+                            <span className="text-[11px] font-mono text-[#868AB4] truncate">
+                              UID: {selectedUid}
+                            </span>
+                          )}
+                          {me.role === 'owner' && (
+                            <button
+                              type="button"
+                              onClick={() => setEraseModalOpen(true)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5484D]/45 bg-[#E5484D]/12 text-xs font-medium text-[#F9B4B6] hover:bg-[#E5484D]/22 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-[#FF8A8E]" />
+                              Erase user data
+                            </button>
+                          )}
+                        </div>
+                      </div>
 
                 {userDetailLoading || !userDetail ? (
                   <div className="rounded-xl border border-white/10 bg-[#161942] p-8 text-center text-xs text-[#868AB4]">
@@ -1549,6 +1804,53 @@ export const ConsoleDataPage: React.FC = () => {
                           <div className="text-[#868AB4] text-[11px]">Activity</div>
                           <div className="text-[#FBF5E6] font-medium tabular-nums mt-0.5">
                             {userDetail.asks.length} asks · {userDetail.familyMembers.length} family
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Acquisition Source & Revenue Summary */}
+                      <div className="pt-3 border-t border-white/10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+                        <div>
+                          <div className="text-[#868AB4] text-[11px]">Acquisition source</div>
+                          <div className="text-[#F2A93B] font-medium mt-0.5">
+                            {userDetail.profile.source}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[#868AB4] text-[11px]">Campaign</div>
+                          <div
+                            className="text-[#FBF5E6] font-medium mt-0.5 truncate"
+                            title={userDetail.profile.campaign || '—'}
+                          >
+                            {userDetail.profile.campaign || '—'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[#868AB4] text-[11px]">Ad name</div>
+                          <div
+                            data-testid="user-detail-ad-name"
+                            className="text-[#FBF5E6] font-medium mt-0.5 truncate"
+                            title={userDetail.profile.adName || '—'}
+                          >
+                            {userDetail.profile.adName || '—'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[#868AB4] text-[11px]">Landing page</div>
+                          <div className="text-[#FBF5E6] font-mono text-[11px] mt-0.5 truncate">
+                            {userDetail.profile.landingPage || '—'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[#868AB4] text-[11px]">Purchases</div>
+                          <div className="text-[#FBF5E6] font-medium tabular-nums mt-0.5">
+                            {userDetail.profile.purchasesCount}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[#868AB4] text-[11px]">Revenue (INR)</div>
+                          <div className="text-[#4FCB8A] font-medium tabular-nums mt-0.5">
+                            ₹{Math.round(userDetail.profile.revenueInr || 0).toLocaleString('en-IN')}
                           </div>
                         </div>
                       </div>
@@ -1655,7 +1957,7 @@ export const ConsoleDataPage: React.FC = () => {
                                   <span className="text-[#F0B44C]">· Off-topic</span>
                                 )}
                                 {ask.safetyRedirect && (
-                                  <span className="text-[#E5484D]">· Safety redirect</span>
+                                  <span className="text-[#FF8A8E]">· Safety redirect</span>
                                 )}
                                 <button
                                   type="button"
@@ -1973,7 +2275,7 @@ export const ConsoleDataPage: React.FC = () => {
                                 {item.verdictAgreement === true ? (
                                   <span className="text-[#4FCB8A]">Yes</span>
                                 ) : item.verdictAgreement === false ? (
-                                  <span className="text-[#E5484D] font-semibold">No</span>
+                                  <span className="text-[#FF8A8E] font-semibold">No</span>
                                 ) : (
                                   <span className="text-[#868AB4]">—</span>
                                 )}
@@ -1982,7 +2284,7 @@ export const ConsoleDataPage: React.FC = () => {
                                 {item.validationPassed === true ? (
                                   <span className="text-[#4FCB8A]">Pass</span>
                                 ) : item.validationPassed === false ? (
-                                  <span className="text-[#E5484D] font-semibold">Fail</span>
+                                  <span className="text-[#FF8A8E] font-semibold">Fail</span>
                                 ) : (
                                   <span className="text-[#868AB4]">—</span>
                                 )}
@@ -1995,7 +2297,7 @@ export const ConsoleDataPage: React.FC = () => {
                               </td>
                               <td className="py-3 px-2.5 whitespace-nowrap">
                                 {item.safetyRedirect ? (
-                                  <span className="text-[#E5484D] font-medium">Safety</span>
+                                  <span className="text-[#FF8A8E] font-medium">Safety</span>
                                 ) : item.offTopic ? (
                                   <span className="text-[#F0B44C] font-medium">Off-topic</span>
                                 ) : (
@@ -2057,7 +2359,7 @@ export const ConsoleDataPage: React.FC = () => {
                               <span className="text-[#D6D8F2]">{item.rulesMatchedCount}r</span>
                             )}
                             {item.verdictAgreement === false && (
-                              <span className="text-[#E5484D] font-semibold">Disagree</span>
+                              <span className="text-[#FF8A8E] font-semibold">Disagree</span>
                             )}
                             {item.verdictAgreement === true && (
                               <span className="text-[#4FCB8A]">Agree</span>
@@ -2066,10 +2368,10 @@ export const ConsoleDataPage: React.FC = () => {
                               <span className="text-[#4FCB8A]">Pass</span>
                             )}
                             {item.validationPassed === false && (
-                              <span className="text-[#E5484D] font-semibold">Fail</span>
+                              <span className="text-[#FF8A8E] font-semibold">Fail</span>
                             )}
                             {item.safetyRedirect && (
-                              <span className="text-[#E5484D] font-semibold">Safety</span>
+                              <span className="text-[#FF8A8E] font-semibold">Safety</span>
                             )}
                             {item.offTopic && !item.safetyRedirect && (
                               <span className="text-[#F0B44C] font-semibold">Off-topic</span>
@@ -2146,7 +2448,7 @@ export const ConsoleDataPage: React.FC = () => {
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div className="flex items-center gap-2">
-                            <span className="text-[#E5484D] font-semibold uppercase tracking-wider text-[11px]">
+                            <span className="text-[#FF8A8E] font-semibold uppercase tracking-wider text-[11px]">
                               {item.safetyKind.replace(/_/g, ' ')}
                             </span>
                             <span className="text-[#868AB4]">·</span>
@@ -2239,7 +2541,7 @@ export const ConsoleDataPage: React.FC = () => {
                       value={newAdminEmail}
                       onChange={(e) => setNewAdminEmail(e.target.value)}
                       placeholder="astrologer@example.com"
-                      className="w-full px-3 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6] placeholder-[#6B6F99]"
+                      className="w-full px-3 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6] placeholder-[#A6ABD4]"
                     />
                   </div>
                   <div className="sm:w-44">
@@ -2391,7 +2693,7 @@ export const ConsoleDataPage: React.FC = () => {
           >
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/10">
               <div>
-                <div className="text-xs uppercase tracking-wider font-semibold text-[#E5484D]">
+                <div className="text-xs uppercase tracking-wider font-semibold text-[#FF8A8E]">
                   {openedSafetyItem.safetyKind.replace(/_/g, ' ')}
                 </div>
                 <div className="text-sm font-medium text-[#FBF5E6] mt-1">
@@ -2423,6 +2725,17 @@ export const ConsoleDataPage: React.FC = () => {
             />
           </div>
         </div>
+      )}
+
+      {/* Owner-only Erase User Data Modal */}
+      {eraseModalOpen && idToken && me?.role === 'owner' && (
+        <EraseUserByPhoneModal
+          idToken={idToken}
+          onClose={() => setEraseModalOpen(false)}
+          onErased={() => {
+            void loadUsers();
+          }}
+        />
       )}
     </div>
   );

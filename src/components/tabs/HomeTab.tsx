@@ -57,7 +57,7 @@ const STATUS_STYLE: Record<
     border: 'rgba(79, 203, 138, 0.45)',
     y: 26,
     label: 'Achha samay',
-    labelEn: 'Supportive',
+    labelEn: 'Good time',
     labelHi: 'अच्छा समय',
   },
   prepare: {
@@ -75,8 +75,8 @@ const STATUS_STYLE: Record<
     border: 'rgba(229, 72, 77, 0.45)',
     y: 96,
     label: 'Sambhal kar',
-    labelEn: 'Careful',
-    labelHi: 'संभल कर',
+    labelEn: 'Be careful',
+    labelHi: 'संभलकर',
   },
 };
 
@@ -537,7 +537,7 @@ export const HomeTab: React.FC = () => {
           key: area.key,
           label: match?.label || (isHi ? area.hi : isEn ? area.en : area.hinglish),
           status,
-          statusLabel: match?.statusLabel || (isHi ? st.labelHi : isEn ? st.labelEn : st.label),
+          statusLabel: getDayVerdictLabel(status, state.language),
           color: st.color,
           line: adaptDailyTextForMemberView(
             sanitizePlainLineNoClockTimes(match?.note || '', state.language),
@@ -600,7 +600,7 @@ export const HomeTab: React.FC = () => {
         key: area.key,
         label: isHi ? area.hi : isEn ? area.en : area.hinglish,
         status,
-        statusLabel: isHi ? st.labelHi : isEn ? st.labelEn : st.label,
+        statusLabel: getDayVerdictLabel(status, state.language),
         color: st.color,
         line: isHi ? lines[area.key].hi : isEn ? lines[area.key].en : lines[area.key].hinglish,
       };
@@ -676,20 +676,20 @@ export const HomeTab: React.FC = () => {
       activeDailyReport?.headline ||
       (rawStatus === 'good'
         ? isHi
-          ? 'आज बातचीत, स्पष्ट निर्णय और रुके हुए काम आगे बढ़ाने के लिए सहज ऊर्जा है। एक प्रमुख काम चुनें और उसी पर टिके रहें।'
+          ? 'आज बातचीत और रुके काम आगे बढ़ाने के लिए अच्छा दिन है। एक ज़रूरी काम चुनें और उसी पर ध्यान दें।'
           : isEn
-            ? 'Clear conversations and calm progress come more easily today. Pick one meaningful decision and move it forward gently.'
-            : 'Aaj saaf baat-cheet aur smooth progress aasaan rahegi. Ek zaroori kaam chunein aur shaanti se aage badhayein.'
+            ? 'Today favours direct conversations and steady work. Pick one important decision and move it forward.'
+            : 'Aaj saaf baat-cheet aur ruke kaam aage badhane ka achha din hai. Ek zaroori kaam chunein aur usi par focus karein.'
         : rawStatus === 'careful'
           ? isHi
-            ? 'आज गति थोड़ी धीमी रहेगी — बड़े वादे करने के बजाय विवरण जांचें और मन को शांत रखें।'
+            ? 'आज रफ़्तार थोड़ी धीमी रहेगी। बड़े वादे करने के बजाय विवरण जाँचें और शांत रहें।'
             : isEn
-              ? 'Pace runs slightly slower today — double-check terms and avoid rushing big commitments until things feel clearer.'
-              : 'Aaj speed thodi dheemi rahegi — jaldi commitment ke bajay details check karein aur shaant rahein.'
+              ? 'Things move slower today. Double-check the terms and hold off on big commitments.'
+              : 'Aaj speed thodi dheemi rahegi. Jaldi commitment ke bajay details check karein aur shaant rahein.'
           : isHi
-            ? 'आज का दिन तैयारी और शांत प्रगति का है। छोटे ठोस कदम आपको अगले अच्छे समय के लिए तैयार करेंगे।'
+            ? 'आज का दिन तैयारी और शांत काम का है। छोटे ठोस कदम आपको अगले अच्छे समय के लिए तैयार करेंगे।'
             : isEn
-              ? 'A grounded day built for quiet preparation and follow-through. Calm steps today set up your cleaner window ahead.'
+              ? 'Use today for quiet prep and follow-through. Small steps now set up your next good window.'
               : 'Aaj taiyaari aur shaant kaam ka din hai. Chhote pakke kadam aapko aage ke achhe samay ke liye ready karenge.');
     const moonSign = profileView.member?.chartSummary?.moonSign || state.chart?.planets?.Moon?.sign || '';
     const moonNakshatra = state.chart?.planets?.Moon?.nakshatra?.name || '';

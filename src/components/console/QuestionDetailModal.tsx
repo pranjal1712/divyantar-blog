@@ -211,7 +211,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
 
   return (
     <div
-      className="[position:fixed] inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="dv-console-dark [position:fixed] inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -548,7 +548,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                           value={missingNote}
                           onChange={(e) => setMissingNote(e.target.value)}
                           placeholder="Describe the missing yoga, transit, or KP significator rule…"
-                          className="w-full px-3 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6] placeholder-[#6B6F99] focus:outline-none focus:border-[#F2A93B]/60"
+                          className="w-full px-3 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6] placeholder-[#A6ABD4] focus:outline-none focus:border-[#F2A93B]/60"
                         />
                         <div className="flex items-center justify-end gap-2">
                           <button
@@ -670,7 +670,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                                           {saved.verdict.replace('_', ' ')}
                                         </span>
                                       ) : (
-                                        <span className="text-[11px] text-[#6B6F99]">View only</span>
+                                        <span className="text-[11px] text-[#A6ABD4]">View only</span>
                                       )}
                                       {saved?.exceptionRuleId && (
                                         <div className="mt-1 text-[10px] text-[#F0B44C]">
@@ -852,7 +852,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                       value={answerNoteDraft}
                       onChange={(e) => setAnswerNoteDraft(e.target.value)}
                       placeholder="Add an astrologer review note for this answer…"
-                      className="w-full px-3 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6] placeholder-[#6B6F99] focus:outline-none focus:border-[#F2A93B]/60"
+                      className="w-full px-3 py-2 rounded-lg border border-white/10 bg-[#0E1030] text-xs text-[#FBF5E6] placeholder-[#A6ABD4] focus:outline-none focus:border-[#F2A93B]/60"
                     />
                     <div className="flex justify-end">
                       <button

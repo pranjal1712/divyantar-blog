@@ -830,7 +830,7 @@ describe('SEO + Analytics + Prerendering + Content Pages', () => {
         expect(body, `${route} must not emit hreflang alternates`).not.toMatch(/hreflang=/i);
       }
 
-      // Sitemap has ONLY the 13 indexed routes and zero /rashi or /hi or hreflang entries
+      // Sitemap has ONLY the 13 indexed routes and zero /rashi or /hi entries (plus the blog)
       const sitemapOff = await (await fetch(`http://127.0.0.1:${port}/sitemap.xml`)).text();
       for (const route of indexedCoreAndGuideRoutes) {
         const loc = route === '/' ? 'https://divyantar.com/' : `https://divyantar.com${route}`;
@@ -839,7 +839,11 @@ describe('SEO + Analytics + Prerendering + Content Pages', () => {
       for (const route of rashiAndHindiRoutes) {
         expect(sitemapOff).not.toContain(`https://divyantar.com${route}<`);
       }
-      expect(sitemapOff).not.toContain('hreflang=');
+      // Only blog posts have pairs: their Hindi pages are indexed whatever this flag says
+      for (const entry of sitemapOff.split('<url>').filter((e) => e.includes('hreflang='))) {
+        expect(entry).toMatch(/<loc>https:\/\/divyantar\.com\/blog\/(?:hi\/)?[a-z0-9-]+<\/loc>/);
+        expect(entry).not.toContain('<loc>https://divyantar.com/blog/hi</loc>');
+      }
 
       // Flipping INDEX_RASHI_AND_HINDI='true' re-enables indexing, removes X-Robots-Tag, and restores sitemap & hreflang
       setLaunchFlagOverridesForTest({INDEX_RASHI_AND_HINDI: 'true'});

@@ -16,6 +16,7 @@ import {
 } from '../api/auth/firebasePhoneService.ts';
 import {createCallsRouter} from '../api/calls/routes.ts';
 import {resetCallsMemoryForTest} from '../api/calls/service.ts';
+import {invalidateUserEntitlementCache, resetOrdersMemoryForTest} from '../api/orders/service.ts';
 import {setConsoleTokenVerifierForTest} from '../api/console/dataAuth.ts';
 import {createConsoleRouter} from '../api/console/routes.ts';
 import {
@@ -338,6 +339,46 @@ describe('UX + Bug Round', () => {
         authMode: 'firebase_sms',
       });
 
+      // Without payment or prepaid entitlement, POST /api/calls/request is rejected (402)
+      const unpaidRes = await fetch(`${baseUrl}/api/calls/request`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${userToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userName: 'Aarav',
+          windows: [
+            {date: '2026-12-25', slot: 'Morning'},
+            {date: '2026-12-26', slot: 'Evening'},
+          ],
+          language: 'English',
+          question: 'Should I take the new product lead role in Q1?',
+          birthDetails: {
+            name: 'Aarav',
+            dob: '1993-08-14',
+            tob: '09:30',
+            timeUnknown: false,
+            pob: 'Mumbai, Maharashtra',
+          },
+        }),
+      });
+      expect(unpaidRes.status).toBe(402);
+
+      // With a verified paid entitlement, booking succeeds and surfaces in astrologer console
+      resetOrdersMemoryForTest();
+      await getAdminDb().collection('entitlements').doc('ph_caller_user_1').set({
+        uid: 'ph_caller_user_1',
+        clarityPackUnlocked: true,
+        guideCallIncluded: true,
+        product: 'clarity_pack_call',
+        mode: 'LIVE',
+        activeOrderId: 'ord_ux_bug_1',
+        unlockedAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      });
+      invalidateUserEntitlementCache('ph_caller_user_1');
+
       const bookRes = await fetch(`${baseUrl}/api/calls/request`, {
         method: 'POST',
         headers: {
@@ -352,6 +393,13 @@ describe('UX + Bug Round', () => {
           ],
           language: 'English',
           question: 'Should I take the new product lead role in Q1?',
+          birthDetails: {
+            name: 'Aarav',
+            dob: '1993-08-14',
+            tob: '09:30',
+            timeUnknown: false,
+            pob: 'Mumbai, Maharashtra',
+          },
         }),
       });
       expect(bookRes.status).toBe(200);
@@ -402,12 +450,12 @@ describe('UX + Bug Round', () => {
     expect(guideSrc).not.toContain('openPaywallPlacement');
 
     const html = renderToStaticMarkup(
-      React.createElement(AppStoreProvider, null, React.createElement(GuideTab))
+      React.createElement(AppStoreProvider, {initialLanguage: 'en'}, React.createElement(GuideTab))
     );
     expect(html).toContain('guide-call-form');
-    expect(html).toContain('Send call request');
-    expect(html).toContain(SUPPORT_WHATSAPP_URL);
-    expect(html).toContain('WhatsApp us');
+    expect(html).toContain('Pay INR 1,000 and book');
+    expect(html).toContain('https://wa.me/919180281884?text=');
+    expect(html).toContain('Ask us on WhatsApp');
   });
 
   // =========================================================================

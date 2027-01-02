@@ -18,7 +18,14 @@ import {
 } from '../ai/config.ts';
 import {SIGN_LORDS} from '../chart/constants.ts';
 import {computeDailyMoonMetrics} from '../chart/daily.ts';
-import {normalizeLanguage} from '../guidance/language.ts';
+import {
+  buildHumanAstrologerStyleBlock,
+  localizeDateRangeString,
+  localizeNakshatraNameServer,
+  localizePlanetNameServer,
+  localizeSignNameServer,
+  normalizeLanguage,
+} from '../guidance/language.ts';
 
 // =========================================================================
 // 1. BANNED GENERIC PHRASES & GUARD TELEMETRY
@@ -534,7 +541,9 @@ export function buildDeterministicBecauseTag(
 
   const becauseTag = isHi
     ? `चंद्रमा आज आपके ${houseRef}वें भाव में`
-    : `Moon in your ${ordinalHouse(houseRef)} today`;
+    : language === 'hinglish'
+      ? `Chandrama aaj aapke ${houseRef}th house mein`
+      : `Moon in your ${ordinalHouse(houseRef)} today`;
 
   const parts: string[] = [];
   if (facts.mahadashaLord) {
@@ -552,7 +561,7 @@ export function buildDeterministicBecauseTag(
     parts.push(`${facts.mahadashaLord} period${mdHouses}${adPart}`);
   }
   parts.push(
-    `Moon transits ${facts.moonSign} (${facts.moonNakshatra}) — ${ordinalHouse(
+    `Moon transits ${facts.moonSign} (${facts.moonNakshatra}), ${ordinalHouse(
       houseRef
     )} house from your ${houseBase}${
       facts.moonHouseFromLagna !== null
@@ -564,10 +573,16 @@ export function buildDeterministicBecauseTag(
     parts.push(`Window: ${facts.areaWindowRange} (${facts.areaWindowStrength})`);
   }
 
+  const hiMoonSign = localizeSignNameServer(facts.moonSign, 'hi');
+  const hiNak = localizeNakshatraNameServer(facts.moonNakshatra, 'hi');
+  const hiMaha = localizePlanetNameServer(facts.mahadashaLord, 'hi');
+  const hiAntar = localizePlanetNameServer(facts.antardashaLord, 'hi');
+  const hiWindow = localizeDateRangeString(facts.areaWindowRange, 'hi');
+
   const becauseDetail = isHi
-    ? `चंद्रमा आज ${facts.moonSign} (${facts.moonNakshatra}) में आपके ${houseRef}वें भाव से गोचर कर रहा है।${
-        facts.mahadashaLord ? ` वर्तमान अवधि: ${facts.mahadashaLord}${facts.antardashaLord ? `–${facts.antardashaLord}` : ''}।` : ''
-      } समय खिड़की: ${facts.areaWindowRange}।`
+    ? `चंद्रमा आज ${hiMoonSign} (${hiNak}) में आपके ${houseRef}वें भाव से गोचर कर रहा है।${
+        hiMaha ? ` वर्तमान अवधि: ${hiMaha}${hiAntar ? `–${hiAntar}` : ''}।` : ''
+      } समय खिड़की: ${hiWindow}।`
     : `${parts.join('. ')}.`;
 
   return {becauseTag, becauseDetail};
@@ -1734,7 +1749,7 @@ function synthesizeConcreteCopyVariant(
 
   const headlineTemplates: string[] = [
     `Move ${subject} forward with clear terms${dueSuffix}`,
-    `Bring concrete clarity to ${subject}${dueSuffix}`,
+    `Put concrete numbers on ${subject}${dueSuffix}`,
     `Steady progress on ${subject}${dueSuffix}`,
     `Protect your energy around ${subject}${dueSuffix}`,
     `Lock one real detail on ${subject}${dueSuffix}`,
@@ -1893,12 +1908,13 @@ export async function generatePersonalizedDailyCopy(params: {
 
   const geminiCaller = params.geminiCallerOverride ?? defaultCallGeminiBecauseTag;
   const geminiSystem = [
-    'You write ONE tiny plain-English astrology "because" tag (<= 6 words, e.g. "Moon in your 10th today" or "Rahu–Venus period active") and ONE calm detail line (<= 24 words) strictly from the provided verified engine facts.',
+    'You write ONE tiny plain-language astrology "because" tag (<= 6 words, e.g. "Moon in your 10th today" or "Rahu–Venus period active") and ONE calm detail line (<= 24 words) strictly from the provided verified engine facts.',
     'NEVER use Sanskrit jargon (no Chandrashtama, Ashtama, Mahadasha, Antardasha, Lagna, Tara Bala) in becauseTag.',
     'NEVER invent planets, signs, houses, or dates not in the input.',
     'NEVER give advice or practical steps. NEVER use fear or guarantee language.',
+    buildHumanAstrologerStyleBlock(lang),
     'Return strict JSON: {"becauseTag": string, "becauseDetail": string}.',
-  ].join(' ');
+  ].join('\n');
   const geminiUser = JSON.stringify({
     language: lang,
     area: userContext.focus,
@@ -1967,6 +1983,7 @@ export async function generatePersonalizedDailyCopy(params: {
     userContext.focus === 'swasthya'
       ? '- Health area: NEVER mention partner, spouse, marriage, or relationships.'
       : '',
+    buildHumanAstrologerStyleBlock(lang),
     'Return strict JSON: {"move": string, "doItem": string, "avoidItem": string, "headline": string, "calmStep": string}.',
   ]
     .filter(Boolean)

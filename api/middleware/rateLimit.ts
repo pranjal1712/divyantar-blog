@@ -3,7 +3,7 @@ import type {NextFunction, Request, Response} from 'express';
 import {getRateLimitPerMin, isRateLimitEnabled} from '../config/launchFlags.ts';
 import {getAdminDb} from '../firebaseAdmin.ts';
 
-export type RateLimitGroup = 'ask' | 'reports' | 'auth' | 'billing';
+export type RateLimitGroup = 'ask' | 'reports' | 'auth' | 'billing' | 'privacy';
 
 export interface RateLimitOptions {
   maxRequests?: number;
@@ -141,7 +141,8 @@ export function createRateLimitMiddleware(
       return;
     }
 
-    const maxRequests = options?.maxRequests ?? getRateLimitPerMin(group);
+    const maxRequests =
+      options?.maxRequests ?? (group === 'privacy' ? 5 : getRateLimitPerMin(group));
     const windowMs = options?.windowMs ?? 60_000;
     const subjectKey = extractActorSubject(req);
 

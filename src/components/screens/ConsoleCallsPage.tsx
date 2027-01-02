@@ -1,17 +1,17 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signInWithPopup,
-  type User,
-} from 'firebase/auth';
 import {api} from '../../lib/api';
+import {
+  formatBirthDateReadable,
+  formatBirthTimeReadable,
+  formatCallDetailsForCopy,
+  formatGenderReadable,
+} from '../../lib/callWhatsAppHandoff';
 import {consoleAuth} from '../../lib/firebase';
 import {formatIstDateTime, isSafeHttpsUrl} from '../../lib/ics';
-import {isPreviewDevEnvironment} from '../../lib/previewEnv';
-import type {CallListFilter, CallRequestRecord} from '../../types/ops';
+import type {CallListFilter, CallPaymentStatus, CallRequestRecord} from '../../types/ops';
+import {ConsoleAuthGate, useConsoleAuth} from '../console/ConsoleAuthGate';
 
-const ADMIN_EMAIL = 'ankit.iitv@gmail.com';
+void consoleAuth;
 
 const FILTER_TABS: {key: CallListFilter; label: string}[] = [
   {key: 'needs_scheduling', label: 'Needs scheduling'},
@@ -63,24 +63,51 @@ function statusBadgeStyle(status: CallRequestRecord['status']): string {
   }
 }
 
+function getCallPaymentStatus(c: CallRequestRecord): CallPaymentStatus {
+  if (
+    c.paymentStatus === 'paid' ||
+    c.paymentStatus === 'entitlement' ||
+    c.paymentStatus === 'unpaid'
+  ) {
+    return c.paymentStatus;
+  }
+  if (c.paymentId || c.paymentOrderId || c.purchaseId) return 'paid';
+  if (c.entitlementId) return 'entitlement';
+  return 'unpaid';
+}
+
+function paymentBadgeStyle(paymentStatus: CallPaymentStatus): string {
+  switch (paymentStatus) {
+    case 'paid':
+      return 'bg-[#E7F6EC] text-[#146C3B] border border-[#B7E4C7]';
+    case 'entitlement':
+      return 'bg-[#E9ECF8] text-[#1C2E7A] border border-[#C6D0F5]';
+    default:
+      return 'bg-[#FDF0EE] text-[#9A2E20] border border-[#F3C5BD]';
+  }
+}
+
 export const ConsoleCallsPage: React.FC = () => {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [hasRole, setHasRole] = useState(false);
+  const authState = useConsoleAuth();
+  const {authReady, canAccess, isDev, getIdToken, recheckRole} = authState;
 
   const [filter, setFilter] = useState<CallListFilter>('needs_scheduling');
   const [calls, setCalls] = useState<CallRequestRecord[]>([]);
+  const [serverIsOwner, setServerIsOwner] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [elevating, setElevating] = useState(false);
+  const [copiedCallId, setCopiedCallId] = useState<string | null>(null);
 
   // Inline action drawers keyed by callId
   const [schedulingId, setSchedulingId] = useState<string | null>(null);
+  const [schedulingOverrideMode, setSchedulingOverrideMode] = useState(false);
+  const [overrideReason, setOverrideReason] = useState('');
   const [istDateTime, setIstDateTime] = useState<string>(() => defaultIstDatetimeLocal());
   const [meetLink, setMeetLink] = useState('https://meet.google.com/');
-  const [guideName, setGuideName] = useState('Divyantar Guide');
+  const [guideName, setGuideName] = useState('Divyantar Astrologer');
 
   const [completingId, setCompletingId] = useState<string | null>(null);
   const [nextStepText, setNextStepText] = useState('');
@@ -88,67 +115,7 @@ export const ConsoleCallsPage: React.FC = () => {
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
 
-  const isDev = isPreviewDevEnvironment();
-
-  const checkClaims = useCallback(async (u: User | null) => {
-    if (!u) {
-      setHasRole(false);
-      return;
-    }
-    try {
-      const tokenRes = await u.getIdTokenResult();
-      const claims = tokenRes.claims;
-      let authorized =
-        claims.role === 'admin' ||
-        claims.role === 'guide' ||
-        claims.role === 'astrologer' ||
-        claims.admin === true ||
-        claims.guide === true ||
-        (u.email === ADMIN_EMAIL && u.emailVerified);
-
-      if (!authorized) {
-        try {
-          const meRes = await fetch('/api/console/data/me', {
-            headers: {Authorization: `Bearer ${tokenRes.token}`},
-          });
-          if (meRes.ok) {
-            const me = (await meRes.json()) as {role?: string};
-            if (me.role === 'owner' || me.role === 'astrologer') {
-              authorized = true;
-            }
-          }
-        } catch {
-          // Non-console user or network error
-        }
-      }
-
-      setHasRole(authorized);
-    } catch {
-      setHasRole(false);
-    }
-  }, []);
-
-  const handleGoogleSignIn = async () => {
-    setErrorMsg(null);
-    try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({prompt: 'select_account'});
-      await signInWithPopup(consoleAuth, provider);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to sign in with Google.');
-    }
-  };
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(consoleAuth, async (u) => {
-      setUser(u);
-      await checkClaims(u);
-      setAuthReady(true);
-    });
-    return () => unsub();
-  }, [checkClaims]);
-
-  const canAccess = hasRole || isDev;
+  const isOwner = serverIsOwner || authState.consoleRole === 'owner';
 
   const loadCalls = useCallback(
     async (activeFilter: CallListFilter) => {
@@ -156,16 +123,17 @@ export const ConsoleCallsPage: React.FC = () => {
       setLoading(true);
       setErrorMsg(null);
       try {
-        const idToken = user ? await user.getIdToken() : null;
+        const idToken = await getIdToken();
         const res = await api.consoleListCalls(activeFilter, idToken);
         setCalls(res.calls);
+        setServerIsOwner(Boolean(res.isOwner));
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Unable to load call requests.');
       } finally {
         setLoading(false);
       }
     },
-    [canAccess, user]
+    [canAccess, getIdToken]
   );
 
   useEffect(() => {
@@ -175,18 +143,18 @@ export const ConsoleCallsPage: React.FC = () => {
   }, [authReady, canAccess, filter, loadCalls]);
 
   const handleGrantDevAdmin = async () => {
-    if (!user) {
-      setErrorMsg('Sign in with your test phone number on the main app first, then click here.');
+    const idToken = await getIdToken();
+    if (!idToken) {
+      setErrorMsg('Sign in with your test phone number first, then click here.');
       return;
     }
     setElevating(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = await user.getIdToken();
       const res = await api.devGrantAdmin(idToken);
-      await user.getIdToken(true);
-      await checkClaims(user);
+      await getIdToken(true);
+      await recheckRole();
       setStatusMsg(
         res.customClaimsUpdated
           ? `Granted admin custom claims to ${res.uid}.`
@@ -204,7 +172,7 @@ export const ConsoleCallsPage: React.FC = () => {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       await api.consoleMarkCallConfirming(callId, idToken);
       setStatusMsg('Call marked as confirming.');
       await loadCalls(filter);
@@ -215,13 +183,15 @@ export const ConsoleCallsPage: React.FC = () => {
     }
   };
 
-  const openScheduleDrawer = (call: CallRequestRecord) => {
+  const openScheduleDrawer = (call: CallRequestRecord, useOwnerOverride = false) => {
     setSchedulingId(call.id);
+    setSchedulingOverrideMode(useOwnerOverride);
+    setOverrideReason('');
     setCompletingId(null);
     setCancellingId(null);
     setIstDateTime(defaultIstDatetimeLocal());
     setMeetLink(call.meetLink || 'https://meet.google.com/');
-    setGuideName(call.guideName || 'Divyantar Guide');
+    setGuideName(call.guideName || 'Divyantar Astrologer');
   };
 
   const handleScheduleSubmit = async (callId: string) => {
@@ -235,7 +205,11 @@ export const ConsoleCallsPage: React.FC = () => {
       return;
     }
     if (!guideName.trim()) {
-      setErrorMsg('Please enter the guide name.');
+      setErrorMsg('Please enter the astrologer name.');
+      return;
+    }
+    if (schedulingOverrideMode && overrideReason.trim().length < 5) {
+      setErrorMsg('Enter a clear override reason (at least 5 characters) for the audit log.');
       return;
     }
 
@@ -243,18 +217,27 @@ export const ConsoleCallsPage: React.FC = () => {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       await api.consoleScheduleCall(
         callId,
         {
           scheduledAt: utcIso,
           meetLink: meetLink.trim(),
           guideName: guideName.trim(),
+          ...(schedulingOverrideMode
+            ? {ownerOverride: true, overrideReason: overrideReason.trim()}
+            : {}),
         },
         idToken
       );
       setSchedulingId(null);
-      setStatusMsg('Call scheduled and push notification sent to member.');
+      setSchedulingOverrideMode(false);
+      setOverrideReason('');
+      setStatusMsg(
+        schedulingOverrideMode
+          ? 'Unpaid call scheduled via owner override (audit log recorded) and push notification sent.'
+          : 'Call scheduled and push notification sent to member.'
+      );
       await loadCalls(filter);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to schedule call.');
@@ -265,14 +248,14 @@ export const ConsoleCallsPage: React.FC = () => {
 
   const handleCompleteSubmit = async (callId: string) => {
     if (!nextStepText.trim()) {
-      setErrorMsg('Please enter the guide next step before completing.');
+      setErrorMsg('Please enter the astrologer next step before completing.');
       return;
     }
     setBusyId(callId);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       await api.consoleCompleteCall(callId, nextStepText.trim(), idToken);
       setCompletingId(null);
       setNextStepText('');
@@ -290,7 +273,7 @@ export const ConsoleCallsPage: React.FC = () => {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       await api.consoleCancelCall(callId, cancelReason.trim() || undefined, idToken);
       setCancellingId(null);
       setCancelReason('');
@@ -303,44 +286,41 @@ export const ConsoleCallsPage: React.FC = () => {
     }
   };
 
-  if (!authReady) {
-    return (
-      <div className="min-h-screen bg-[#FBF7F0] text-[#1C1F4D] flex items-center justify-center p-6">
-        <p className="text-sm text-[#6B6D88]">Loading Calls Console…</p>
-      </div>
-    );
-  }
+  const handleCopyDetails = async (call: CallRequestRecord) => {
+    const text = formatCallDetailsForCopy(call);
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else if (typeof document !== 'undefined') {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedCallId(call.id);
+      setStatusMsg(`Copied booking ${call.id} details to clipboard.`);
+      window.setTimeout(() => {
+        setCopiedCallId((prev) => (prev === call.id ? null : prev));
+      }, 2500);
+    } catch {
+      setErrorMsg('Unable to copy details automatically. Please copy manually.');
+    }
+  };
 
-  if (!canAccess) {
+  if (!authReady || !canAccess) {
     return (
-      <div className="min-h-screen bg-[#FBF7F0] text-[#1C1F4D] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white rounded-2xl border border-[#EAE4D7] p-6 shadow-sm">
-          <h1 className="text-xl font-semibold">Guide Calls Console</h1>
-          <p className="text-sm text-[#6B6D88] mt-2 leading-relaxed">
-            This console requires an <code>astrologer</code>, <code>guide</code>, or <code>owner</code> role.
-          </p>
-          {errorMsg && (
-            <p className="text-xs text-[#9A2E20] mt-2" role="alert">
-              {errorMsg}
-            </p>
-          )}
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => void handleGoogleSignIn()}
-              className="px-4 py-2 rounded-xl bg-[#F2A93B] text-[#1C1F4D] text-sm font-semibold"
-            >
-              {user ? 'Switch Google account' : 'Sign in with Google'}
-            </button>
-            <a
-              href="/"
-              className="inline-block px-4 py-2 rounded-xl bg-[#1C1F4D] text-white text-sm font-medium"
-            >
-              Back to Divyantar
-            </a>
-          </div>
-        </div>
-      </div>
+      <ConsoleAuthGate
+        authState={authState}
+        loadingLabel="Loading Calls Console…"
+        noAccessDetail="This console requires an astrologer, guide, admin, or owner role."
+      >
+        {null}
+      </ConsoleAuthGate>
     );
   }
 
@@ -351,7 +331,7 @@ export const ConsoleCallsPage: React.FC = () => {
           <div className="text-xs uppercase tracking-wider text-[#F2A93B] font-semibold">
             Divyantar · Ops Console
           </div>
-          <h1 className="text-lg font-semibold">Guide Call Requests</h1>
+          <h1 className="text-lg font-semibold text-white">Astrologer Call Requests</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {isDev && (
@@ -364,13 +344,13 @@ export const ConsoleCallsPage: React.FC = () => {
               {elevating ? 'Granting…' : 'Make test user Admin (dev)'}
             </button>
           )}
-          <a href="/console/review" className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">
+          <a href="/console/review" className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white">
             Pack Review
           </a>
-          <a href="/admin/content" className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">
+          <a href="/admin/content" className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white">
             Content Admin
           </a>
-          <a href="/" className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">
+          <a href="/" className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white">
             App Home
           </a>
         </div>
@@ -397,7 +377,7 @@ export const ConsoleCallsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => void loadCalls(filter)}
-            className="px-3.5 py-2 rounded-xl text-sm font-medium bg-white border border-[#E5DEC9] hover:border-[#1C1F4D]"
+            className="px-3.5 py-2 rounded-xl text-sm font-medium bg-white text-[#1C1F4D] border border-[#E5DEC9] hover:border-[#1C1F4D]"
           >
             {loading ? 'Refreshing…' : 'Refresh'}
           </button>
@@ -415,7 +395,7 @@ export const ConsoleCallsPage: React.FC = () => {
         )}
 
         {calls.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-[#EAE4D7] p-8 text-center text-sm text-[#6B6D88]">
+          <div className="bg-white rounded-2xl border border-[#EAE4D7] p-8 text-center text-sm text-[#53556F]">
             No call requests in <b>{FILTER_TABS.find((t) => t.key === filter)?.label ?? filter}</b>{' '}
             right now.
           </div>
@@ -423,16 +403,21 @@ export const ConsoleCallsPage: React.FC = () => {
           <div className="space-y-4">
             {calls.map((c) => {
               const isBusy = busyId === c.id;
+              const paymentStatus = getCallPaymentStatus(c);
+              const isUnpaid = paymentStatus === 'unpaid';
               return (
                 <section
                   key={c.id}
+                  data-testid={`console-call-card-${c.id}`}
                   className="bg-white rounded-2xl border border-[#EAE4D7] p-5 space-y-3"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-base font-semibold">{c.userName || 'Divyantar user'}</h2>
-                        <span className="text-xs font-mono text-[#6B6D88]">
+                        <h2 className="text-base font-semibold text-[#1C1F4D]">
+                          {c.userName || 'Divyantar user'}
+                        </h2>
+                        <span className="text-xs font-mono text-[#53556F]">
                           {c.userPhone || 'No phone on file'}
                         </span>
                         <span
@@ -442,33 +427,108 @@ export const ConsoleCallsPage: React.FC = () => {
                         >
                           {c.status}
                         </span>
+                        <span
+                          data-testid={`call-payment-badge-${c.id}`}
+                          className={`text-xs px-2.5 py-0.5 rounded-md font-semibold ${paymentBadgeStyle(
+                            paymentStatus
+                          )}`}
+                        >
+                          {paymentStatus === 'paid'
+                            ? `Paid${typeof c.paymentAmountInr === 'number' ? ` · ₹${c.paymentAmountInr.toLocaleString('en-IN')}` : ''}`
+                            : paymentStatus === 'entitlement'
+                              ? 'Entitlement'
+                              : 'Unpaid'}
+                        </span>
                         <span className="text-xs px-2 py-0.5 rounded-md bg-[#F5F2EA] text-[#1C1F4D]">
                           {c.language}
                         </span>
                       </div>
-                      <div className="text-xs text-[#6B6D88] mt-1">
-                        Request <code>{c.id}</code> · Created {formatIstDateTime(c.createdAt)}
+                      <div className="text-xs text-[#53556F] mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span>
+                          Request <code>{c.id}</code> · Created {formatIstDateTime(c.createdAt)}
+                        </span>
+                        {paymentStatus === 'paid' && c.paymentOrderId && (
+                          <span className="font-mono text-[#146C3B]">
+                            · Order {c.paymentOrderId}
+                          </span>
+                        )}
+                        {paymentStatus === 'entitlement' && c.entitlementId && (
+                          <span className="font-mono text-[#1C2E7A]">
+                            · Pack {c.entitlementId}
+                          </span>
+                        )}
                         {c.packId && (
-                          <>
-                            {' · '}
-                            <a
-                              href={`/console/review?packId=${encodeURIComponent(c.packId)}`}
-                              className="text-[#1C1F4D] font-semibold underline hover:opacity-75"
-                            >
-                              View Clarity Pack ({c.packId.slice(0, 12)})
-                            </a>
-                          </>
+                          <a
+                            href={`/console/review?packId=${encodeURIComponent(c.packId)}`}
+                            className="text-[#1C1F4D] font-semibold underline hover:opacity-75"
+                          >
+                            · View Clarity Pack ({c.packId.slice(0, 12)})
+                          </a>
                         )}
                       </div>
                     </div>
+
+                    <button
+                      type="button"
+                      data-testid={`call-copy-details-${c.id}`}
+                      onClick={() => void handleCopyDetails(c)}
+                      className="px-3 py-1.5 rounded-xl border border-[#DFD8C8] bg-[#FBF7F0] text-[#1C1F4D] text-xs font-semibold hover:border-[#1C1F4D] shrink-0"
+                    >
+                      {copiedCallId === c.id ? 'Copied' : 'Copy details'}
+                    </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+                    <div
+                      data-testid={`call-birth-details-${c.id}`}
+                      className="p-3 rounded-xl bg-[#FBF7F0] border border-[#EFE9DB]"
+                    >
+                      <div className="text-xs font-semibold uppercase text-[#53556F]">
+                        Birth details
+                      </div>
+                      {c.birthDetails ? (
+                        <dl className="mt-1.5 space-y-1 text-xs text-[#1C1F4D]">
+                          <div>
+                            <dt className="inline font-semibold text-[#53556F]">Name: </dt>
+                            <dd className="inline">{c.birthDetails.name}</dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-semibold text-[#53556F]">DOB: </dt>
+                            <dd className="inline">
+                              {formatBirthDateReadable(c.birthDetails.dob, 'en')}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-semibold text-[#53556F]">TOB: </dt>
+                            <dd className="inline">
+                              {formatBirthTimeReadable(c.birthDetails, 'en')}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-semibold text-[#53556F]">Place: </dt>
+                            <dd className="inline">{c.birthDetails.pob}</dd>
+                          </div>
+                          {c.birthDetails.gender && (
+                            <div>
+                              <dt className="inline font-semibold text-[#53556F]">Gender: </dt>
+                              <dd className="inline">
+                                {formatGenderReadable(c.birthDetails.gender, 'en')}
+                              </dd>
+                            </div>
+                          )}
+                        </dl>
+                      ) : (
+                        <p className="mt-1 text-xs text-[#53556F]">
+                          Not captured on this legacy booking.
+                        </p>
+                      )}
+                    </div>
+
                     <div className="p-3 rounded-xl bg-[#FBF7F0] border border-[#EFE9DB]">
-                      <div className="text-xs font-semibold uppercase text-[#6B6D88]">
+                      <div className="text-xs font-semibold uppercase text-[#53556F]">
                         Preferred windows
                       </div>
-                      <ul className="mt-1 space-y-0.5 text-sm">
+                      <ul className="mt-1 space-y-0.5 text-sm text-[#1C1F4D]">
                         {c.windows.map((w, idx) => (
                           <li key={`${w.date}-${w.slot}-${idx}`}>
                             {w.date} · <b>{w.slot}</b>
@@ -476,10 +536,16 @@ export const ConsoleCallsPage: React.FC = () => {
                         ))}
                       </ul>
                     </div>
+
                     <div className="p-3 rounded-xl bg-[#FBF7F0] border border-[#EFE9DB]">
-                      <div className="text-xs font-semibold uppercase text-[#6B6D88]">
+                      <div className="text-xs font-semibold uppercase text-[#53556F]">
                         User’s question
                       </div>
+                      {c.topic && (
+                        <div className="mt-1 text-xs font-semibold text-[#53556F]">
+                          Topic: {c.topic}
+                        </div>
+                      )}
                       <p className="mt-1 text-sm text-[#1C1F4D]">{c.question}</p>
                     </div>
                   </div>
@@ -487,19 +553,31 @@ export const ConsoleCallsPage: React.FC = () => {
                   {c.scheduledAt && (
                     <div className="p-3 rounded-xl bg-[#ECEEF5] border border-[#BFE2CB] text-sm text-[#151D45] flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <b>Scheduled:</b> {formatIstDateTime(c.scheduledAt)} · Guide:{' '}
-                        <b>{c.guideName || 'Guide'}</b>
+                        <b>Scheduled:</b> {formatIstDateTime(c.scheduledAt)} · Astrologer:{' '}
+                        <b>{c.guideName || 'Astrologer'}</b>
                       </div>
                       {c.meetLink && isSafeHttpsUrl(c.meetLink) && (
                         <a
                           href={c.meetLink}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-xs font-semibold underline"
+                          className="text-xs font-semibold underline text-[#151D45]"
                         >
                           Open Meet link
                         </a>
                       )}
+                    </div>
+                  )}
+
+                  {c.unpaidOverride && (
+                    <div
+                      data-testid={`call-override-note-${c.id}`}
+                      className="p-3 rounded-xl bg-[#FFF5DF] border border-[#EBD29B] text-xs text-[#6B4700]"
+                    >
+                      <b>Scheduled via owner override</b> by{' '}
+                      {c.unpaidOverride.actorEmail || c.unpaidOverride.actorUid} on{' '}
+                      {formatIstDateTime(c.unpaidOverride.overriddenAt)} · Reason:{' '}
+                      {c.unpaidOverride.reason}
                     </div>
                   )}
 
@@ -517,7 +595,7 @@ export const ConsoleCallsPage: React.FC = () => {
 
                   {/* Action Buttons */}
                   {c.status !== 'completed' && c.status !== 'cancelled' && (
-                    <div className="pt-2 border-t border-[#EFE9DB] flex flex-wrap gap-2">
+                    <div className="pt-2 border-t border-[#EFE9DB] flex flex-wrap items-center gap-2">
                       {c.status === 'requested' && (
                         <button
                           type="button"
@@ -530,14 +608,40 @@ export const ConsoleCallsPage: React.FC = () => {
                       )}
 
                       {(c.status === 'requested' || c.status === 'confirming') && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => openScheduleDrawer(c)}
-                          className="px-4 py-2 rounded-xl bg-[#151D45] text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-                        >
-                          Schedule call
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            data-testid={`call-schedule-btn-${c.id}`}
+                            disabled={isBusy || isUnpaid}
+                            title={
+                              isUnpaid
+                                ? 'Payment required before scheduling this call'
+                                : 'Schedule this call'
+                            }
+                            onClick={() => openScheduleDrawer(c, false)}
+                            className="px-4 py-2 rounded-xl bg-[#151D45] text-white text-xs font-semibold hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed"
+                          >
+                            Schedule call
+                          </button>
+
+                          {isUnpaid && (
+                            <span className="text-xs text-[#9A2E20] font-medium">
+                              Payment required before scheduling
+                            </span>
+                          )}
+
+                          {isUnpaid && isOwner && (
+                            <button
+                              type="button"
+                              data-testid={`call-owner-override-btn-${c.id}`}
+                              disabled={isBusy}
+                              onClick={() => openScheduleDrawer(c, true)}
+                              className="px-3.5 py-2 rounded-xl bg-[#FFF5DF] border border-[#D49B2A] text-[#6B4700] text-xs font-semibold hover:bg-[#FDEBC2] disabled:opacity-50"
+                            >
+                              Owner override: schedule unpaid
+                            </button>
+                          )}
+                        </>
                       )}
 
                       {c.status === 'scheduled' && (
@@ -574,24 +678,33 @@ export const ConsoleCallsPage: React.FC = () => {
 
                   {/* Inline Schedule Form */}
                   {schedulingId === c.id && (
-                    <div className="p-4 rounded-xl bg-[#FBF7F0] border border-[#DFD8C8] space-y-3">
-                      <div className="text-xs font-semibold uppercase text-[#6B6D88]">
-                        Confirm schedule (IST · Asia/Kolkata)
+                    <div
+                      data-testid={`call-schedule-drawer-${c.id}`}
+                      className={`p-4 rounded-xl border space-y-3 ${
+                        schedulingOverrideMode
+                          ? 'bg-[#FFFBF2] border-[#D49B2A]'
+                          : 'bg-[#FBF7F0] border-[#DFD8C8]'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold uppercase text-[#53556F]">
+                        {schedulingOverrideMode
+                          ? 'Owner override: schedule unpaid call (IST · audited)'
+                          : 'Confirm schedule (IST · Asia/Kolkata)'}
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <div>
-                          <label className="block text-xs font-medium text-[#5B5F7A] mb-1">
+                          <label className="block text-xs font-medium text-[#3D405B] mb-1">
                             Date &amp; time (IST)
                           </label>
                           <input
                             type="datetime-local"
                             value={istDateTime}
                             onChange={(e) => setIstDateTime(e.target.value)}
-                            className="w-full px-3 py-2 rounded-xl border border-[#DFD8C8] bg-white text-sm"
+                            className="w-full px-3 py-2 rounded-xl border border-[#DFD8C8] bg-white text-[#1C1F4D] text-sm"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-[#5B5F7A] mb-1">
+                          <label className="block text-xs font-medium text-[#3D405B] mb-1">
                             Google Meet / call link (https://)
                           </label>
                           <input
@@ -599,35 +712,69 @@ export const ConsoleCallsPage: React.FC = () => {
                             value={meetLink}
                             onChange={(e) => setMeetLink(e.target.value)}
                             placeholder="https://meet.google.com/abc-defg-hij"
-                            className="w-full px-3 py-2 rounded-xl border border-[#DFD8C8] bg-white text-sm"
+                            className="w-full px-3 py-2 rounded-xl border border-[#DFD8C8] bg-white text-[#1C1F4D] placeholder:text-[#6B6E87] text-sm"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-[#5B5F7A] mb-1">
-                            Guide name
+                          <label className="block text-xs font-medium text-[#3D405B] mb-1">
+                            Astrologer name
                           </label>
                           <input
                             type="text"
                             value={guideName}
                             onChange={(e) => setGuideName(e.target.value)}
-                            placeholder="Divyantar Guide"
-                            className="w-full px-3 py-2 rounded-xl border border-[#DFD8C8] bg-white text-sm"
+                            placeholder="Divyantar Astrologer"
+                            className="w-full px-3 py-2 rounded-xl border border-[#DFD8C8] bg-white text-[#1C1F4D] placeholder:text-[#6B6E87] text-sm"
                           />
                         </div>
                       </div>
+
+                      {schedulingOverrideMode && (
+                        <div>
+                          <label
+                            htmlFor={`override-reason-${c.id}`}
+                            className="block text-xs font-semibold text-[#6B4700] mb-1"
+                          >
+                            Override reason (required · saved to adminAudit log)
+                          </label>
+                          <input
+                            id={`override-reason-${c.id}`}
+                            data-testid={`call-override-reason-input-${c.id}`}
+                            type="text"
+                            value={overrideReason}
+                            onChange={(e) => setOverrideReason(e.target.value)}
+                            placeholder="e.g. Complimentary reschedule approved by owner or offline UPI receipt verified"
+                            className="w-full px-3 py-2 rounded-xl border border-[#D49B2A] bg-white text-[#1C1F4D] placeholder:text-[#6B6E87] text-sm"
+                          />
+                        </div>
+                      )}
+
                       <div className="flex gap-2">
                         <button
                           type="button"
+                          data-testid={`call-schedule-confirm-btn-${c.id}`}
                           disabled={isBusy}
                           onClick={() => void handleScheduleSubmit(c.id)}
-                          className="px-4 py-2 rounded-xl bg-[#151D45] text-white text-xs font-semibold disabled:opacity-50"
+                          className={`px-4 py-2 rounded-xl text-xs font-semibold disabled:opacity-50 ${
+                            schedulingOverrideMode
+                              ? 'bg-[#8F5B00] text-white'
+                              : 'bg-[#151D45] text-white'
+                          }`}
                         >
-                          {isBusy ? 'Saving…' : 'Confirm & notify via Push'}
+                          {isBusy
+                            ? 'Saving…'
+                            : schedulingOverrideMode
+                              ? 'Override & schedule call'
+                              : 'Confirm & notify via Push'}
                         </button>
                         <button
                           type="button"
-                          onClick={() => setSchedulingId(null)}
-                          className="px-3.5 py-2 rounded-xl border border-[#DFD8C8] bg-white text-xs font-medium"
+                          onClick={() => {
+                            setSchedulingId(null);
+                            setSchedulingOverrideMode(false);
+                            setOverrideReason('');
+                          }}
+                          className="px-3.5 py-2 rounded-xl border border-[#DFD8C8] bg-white text-[#1C1F4D] text-xs font-medium"
                         >
                           Close
                         </button>
@@ -638,15 +785,15 @@ export const ConsoleCallsPage: React.FC = () => {
                   {/* Inline Complete Form */}
                   {completingId === c.id && (
                     <div className="p-4 rounded-xl bg-[#FBF7F0] border border-[#DFD8C8] space-y-3">
-                      <div className="text-xs font-semibold uppercase text-[#6B6D88]">
-                        Save guide’s next step (shown in user’s Guide tab &amp; Push notification)
+                      <div className="text-xs font-semibold uppercase text-[#53556F]">
+                        Save astrologer’s next step (shown in user’s Guide tab &amp; Push notification)
                       </div>
                       <textarea
                         rows={3}
                         value={nextStepText}
                         onChange={(e) => setNextStepText(e.target.value)}
-                        placeholder="Write one clear, calm next step for the next 7 days…"
-                        className="w-full px-3 py-2 rounded-xl border border-[#DFD8C8] bg-white text-sm"
+                        placeholder="Write one practical next step for the next 7 days…"
+                        className="w-full px-3 py-2 rounded-xl border border-[#DFD8C8] bg-white text-[#1C1F4D] placeholder:text-[#6B6E87] text-sm"
                       />
                       <div className="flex gap-2">
                         <button
@@ -660,7 +807,7 @@ export const ConsoleCallsPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setCompletingId(null)}
-                          className="px-3.5 py-2 rounded-xl border border-[#DFD8C8] bg-white text-xs font-medium"
+                          className="px-3.5 py-2 rounded-xl border border-[#DFD8C8] bg-white text-[#1C1F4D] text-xs font-medium"
                         >
                           Close
                         </button>
@@ -679,7 +826,7 @@ export const ConsoleCallsPage: React.FC = () => {
                         value={cancelReason}
                         onChange={(e) => setCancelReason(e.target.value)}
                         placeholder="Optional reason shown to user…"
-                        className="w-full px-3 py-2 rounded-xl border border-[#F3C5BD] bg-white text-sm"
+                        className="w-full px-3 py-2 rounded-xl border border-[#F3C5BD] bg-white text-[#1C1F4D] placeholder:text-[#6B6E87] text-sm"
                       />
                       <div className="flex gap-2">
                         <button
@@ -693,7 +840,7 @@ export const ConsoleCallsPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setCancellingId(null)}
-                          className="px-3.5 py-2 rounded-xl border border-[#F3C5BD] bg-white text-xs font-medium"
+                          className="px-3.5 py-2 rounded-xl border border-[#F3C5BD] bg-white text-[#1C1F4D] text-xs font-medium"
                         >
                           Close
                         </button>

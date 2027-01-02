@@ -15,6 +15,12 @@ import type {TwelveMonthAreaTimingSummary} from '../compass/rulesEngine.ts';
 import type {PersistedDailyPayload} from '../daily/payloadService.ts';
 import type {AskMethodRoute, RoutedChartPayload} from './methodRouter.ts';
 import {findDoshaFearLanguage} from './vedicExtrasEngine.ts';
+import {
+  localizeDateRangeString,
+  localizeNakshatraNameServer,
+  localizePlanetNameServer,
+  localizeSignNameServer,
+} from '../guidance/language.ts';
 
 export type QuestionHorizon = 'this_week' | 'short_term' | 'year' | 'default';
 
@@ -140,10 +146,10 @@ export function localizedStatusLabel(
   language: LanguageCode
 ): string {
   if (language === 'hi') {
-    return status === 'good' ? 'अच्छा समय' : status === 'careful' ? 'संभल कर' : 'तैयारी';
+    return status === 'good' ? 'अच्छा समय' : status === 'careful' ? 'संभलकर' : 'तैयारी';
   }
   if (language === 'en') {
-    return status === 'good' ? 'Supportive' : status === 'careful' ? 'Careful' : 'Prepare';
+    return status === 'good' ? 'Good time' : status === 'careful' ? 'Be careful' : 'Prepare';
   }
   return status === 'good' ? 'Achha samay' : status === 'careful' ? 'Sambhal kar' : 'Taiyaari';
 }
@@ -594,27 +600,50 @@ export function buildChartStripSummary(
   if (!chart) {
     return language === 'hi'
       ? 'आपकी जन्म तिथि और गोचर के आधार पर'
-      : 'Your birth chart · current dasha & transits';
+      : language === 'hinglish'
+        ? 'Aapki kundli · current dasha aur transits'
+        : 'Your birth chart · current dasha and transits';
   }
   const parts: string[] = [];
   if (!timeUnknown && chart.ascendant?.sign) {
-    parts.push(`${chart.ascendant.sign} lagna`);
+    const asc = localizeSignNameServer(chart.ascendant.sign, language);
+    parts.push(
+      language === 'hi'
+        ? `${asc} लग्न`
+        : language === 'en'
+          ? `${asc} rising`
+          : `${asc} lagna`
+    );
   }
   const moonPos = getPlanetPosition(chart, 'Moon');
   const moonSign = moonPos?.sign;
   const moonNakshatra = chart.moonNakshatra?.name ?? moonPos?.nakshatra?.name;
   if (moonSign) {
-    parts.push(`${moonSign} rashi`);
+    const signLoc = localizeSignNameServer(moonSign, language);
+    parts.push(
+      language === 'hi'
+        ? `${signLoc} राशि`
+        : language === 'en'
+          ? `${signLoc} Moon`
+          : `${signLoc} rashi`
+    );
   }
   if (moonNakshatra) {
-    parts.push(moonNakshatra);
+    parts.push(localizeNakshatraNameServer(moonNakshatra, language));
   }
   const maha = chart.dasha?.currentMahadasha?.lord;
   const antar = chart.dasha?.currentAntardasha?.lord;
   if (maha && antar) {
-    parts.push(`${maha}–${antar} dasha`);
+    const mahaLoc = localizePlanetNameServer(maha, language);
+    const antarLoc = localizePlanetNameServer(antar, language);
+    parts.push(
+      language === 'hi'
+        ? `${mahaLoc}–${antarLoc} दशा`
+        : `${mahaLoc}–${antarLoc} dasha`
+    );
   } else if (maha) {
-    parts.push(`${maha} dasha`);
+    const mahaLoc = localizePlanetNameServer(maha, language);
+    parts.push(language === 'hi' ? `${mahaLoc} दशा` : `${mahaLoc} dasha`);
   }
   return parts.join(' · ');
 }
@@ -642,10 +671,31 @@ function buildPersonalizedWindowReason(params: {
     isDaySpecific,
   } = params;
   const cleanEngineReason = stripTildeBeforeDates((engineReason || '').trim());
+  const moonSignLoc = moonSign ? localizeSignNameServer(moonSign, language) : null;
+  const jupSignLoc = jupiterSign ? localizeSignNameServer(jupiterSign, language) : null;
+  const dashaLoc =
+    language === 'hi'
+      ? dashaLabel
+          .replace(/\b(Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn|Rahu|Ketu)\b/gi, (m) =>
+            localizePlanetNameServer(m, 'hi')
+          )
+          .replace(/\bdasha\b/gi, 'दशा')
+          .replace(/\bperiod\b/gi, 'अवधि')
+      : dashaLabel;
   const chartCue = [
-    moonSign ? `${moonSign} Moon` : null,
-    dashaLabel || null,
-    jupiterSign ? `Guru in ${jupiterSign}` : null,
+    moonSignLoc
+      ? language === 'hi'
+        ? `${moonSignLoc} चंद्र`
+        : `${moonSignLoc} Moon`
+      : null,
+    dashaLoc || null,
+    jupSignLoc
+      ? language === 'hi'
+        ? `${jupSignLoc} में गुरु`
+        : language === 'en'
+          ? `Jupiter in ${jupSignLoc}`
+          : `Jupiter ${jupSignLoc} mein`
+      : null,
   ]
     .filter(Boolean)
     .slice(0, 2)
@@ -654,35 +704,38 @@ function buildPersonalizedWindowReason(params: {
   if (isDaySpecific && slotOrAction) {
     if (language === 'hi') {
       if (status === 'good') {
-        return `${chartCue} का संयोग इस दिन ${areaName} की सीधी बातचीत को समर्थन देता है — ${slotOrAction}।`;
+        return `${chartCue} का संयोग इस दिन ${areaName} की सीधी बातचीत को समर्थन देता है। ${slotOrAction}।`;
       }
       if (status === 'careful') {
-        return `${chartCue} की धीमी लय में इस दिन बड़े वादे टालें — ${slotOrAction}।`;
+        return `${chartCue} की धीमी लय में इस दिन बड़े वादे टालें। ${slotOrAction}।`;
       }
-      return `${chartCue} के अनुसार यह दिन तैयारी और तथ्य जुटाने के लिए बेहतर है — ${slotOrAction}।`;
+      return `${chartCue} के अनुसार यह दिन तैयारी और तथ्य जुटाने के लिए बेहतर है। ${slotOrAction}।`;
     }
     if (language === 'hinglish') {
       if (status === 'good') {
-        return `${chartCue} ke alignment se is din ${areaName} baat seedhi aur receptive rehti hai — ${slotOrAction}.`;
+        return `${chartCue} ke alignment se is din ${areaName} baat seedhi aur receptive rehti hai. ${slotOrAction}.`;
       }
       if (status === 'careful') {
-        return `${chartCue} mein is din friction badh sakta hai, so big calls hold karein — ${slotOrAction}.`;
+        return `${chartCue} mein is din friction badh sakta hai, so big calls hold karein. ${slotOrAction}.`;
       }
-      return `${chartCue} ke hisaab se yeh din notes aur groundwork ready karne ke liye better hai — ${slotOrAction}.`;
+      return `${chartCue} ke hisaab se yeh din notes aur groundwork ready karne ke liye better hai. ${slotOrAction}.`;
     }
     if (status === 'good') {
-      return `With ${chartCue} aligning cleanly, ${areaName} conversations land with better clarity — ${slotOrAction}.`;
+      return `With ${chartCue} lining up cleanly, ${areaName} conversations land smoothly. ${slotOrAction}.`;
     }
     if (status === 'careful') {
-      return `Lunar pace under ${chartCue} runs tense here, so avoid forcing big decisions — ${slotOrAction}.`;
+      return `Lunar pace under ${chartCue} runs tense here, so avoid forcing big decisions. ${slotOrAction}.`;
     }
-    return `Under ${chartCue}, this day rewards quiet prep and clear framing — ${slotOrAction}.`;
+    return `Under ${chartCue}, this day rewards quiet prep and clear framing. ${slotOrAction}.`;
   }
 
-  // Multi-day or multi-month window reason — grounded in chart & dasha, never generic template
-  const reasonTail = cleanEngineReason && cleanEngineReason.length > 12 ? cleanEngineReason : '';
+  const reasonTail =
+    language === 'hi'
+      ? ''
+      : cleanEngineReason && cleanEngineReason.length > 12
+        ? cleanEngineReason.replace(/\s*—\s*/g, '. ')
+        : '';
   if (language === 'hi') {
-    if (reasonTail) return `${chartCue}: ${reasonTail}`;
     if (status === 'good') {
       return `${chartCue} की अनुकूल गति से ${areaName} में निर्णायक कदम आगे बढ़ते हैं।`;
     }
@@ -692,21 +745,20 @@ function buildPersonalizedWindowReason(params: {
     return `${chartCue} के बीच यह दौर ${areaName} की तैयारी, शोध और शर्तें तय करने के लिए उपयोगी है।`;
   }
   if (language === 'hinglish') {
-    if (reasonTail) return `${chartCue} — ${reasonTail}`;
     if (status === 'good') {
       return `${chartCue} ki supportive wave mein ${areaName} ke key conversations aur moves zyada traction pakadte hain.`;
     }
     if (status === 'careful') {
-      return `${chartCue} mein pressure aur mixed signals reh sakte hain — ${areaName} ke irreversible calls delay karein.`;
+      return `${chartCue} mein pressure aur mixed signals reh sakte hain. ${areaName} ke irreversible calls delay karein.`;
     }
     return `${chartCue} ke is stretch mein ${areaName} ka groundwork, numbers aur options lock karna sabse smart rahega.`;
   }
-  if (reasonTail) return `${chartCue} — ${reasonTail}`;
+  if (reasonTail) return `${chartCue}: ${reasonTail}`;
   if (status === 'good') {
-    return `Under ${chartCue}, planetary momentum directly backs concrete ${areaName} moves and decisions.`;
+    return `Under ${chartCue}, planetary momentum backs concrete ${areaName} moves and decisions.`;
   }
   if (status === 'careful') {
-    return `Under ${chartCue}, friction rises in ${areaName} — pause rushed commitments and double-check terms.`;
+    return `Under ${chartCue}, friction rises in ${areaName}. Pause rushed commitments and double-check terms.`;
   }
   return `Under ${chartCue}, use this stretch to build groundwork and sharpen your ${areaName} plan.`;
 }
@@ -970,30 +1022,57 @@ function buildKundliAadhar(
   const maha = chart?.dasha?.currentMahadasha?.lord;
   const antar = chart?.dasha?.currentAntardasha?.lord;
   const antarEnd = chart?.dasha?.currentAntardasha?.endDate;
+  const mahaLoc = localizePlanetNameServer(maha, language);
+  const antarLoc = localizePlanetNameServer(antar, language);
+  const currentPeriodLoc = localizePlanetNameServer(twelveMonthTiming?.currentLifePeriod?.lord, language);
   const dashaLabel =
     maha && antar
-      ? `${maha}–${antar} dasha`
+      ? language === 'hi'
+        ? `${mahaLoc}–${antarLoc} दशा`
+        : `${mahaLoc}–${antarLoc} dasha`
       : twelveMonthTiming?.currentLifePeriod
-        ? `${twelveMonthTiming.currentLifePeriod.lord} period`
-        : 'Current planetary period';
+        ? language === 'hi'
+          ? `${currentPeriodLoc} अवधि`
+          : `${currentPeriodLoc} period`
+        : language === 'hi'
+          ? 'वर्तमान ग्रह अवधि'
+          : language === 'hinglish'
+            ? 'Current grah avadhi'
+            : 'Current planetary period';
 
   const jupiter = getPlanetPosition(chart, 'Jupiter');
   const saturn = getPlanetPosition(chart, 'Saturn');
   const moonPos = getPlanetPosition(chart, 'Moon');
-  const transitSnippet = jupiter
-    ? `Guru in ${jupiter.sign}${!timeUnknown && jupiter.house ? ` (${jupiter.house}th house)` : ''}`
-    : saturn
-      ? `Shani in ${saturn.sign}`
-      : `${moonPos?.sign ?? 'Moon'} transit`;
+  const jupSignLoc = localizeSignNameServer(jupiter?.sign, language);
+  const satSignLoc = localizeSignNameServer(saturn?.sign, language);
+  const moonSignLoc = localizeSignNameServer(moonPos?.sign, language);
 
-  const antarEndPlain = formatPlainMonthYear(antarEnd);
-  const bestSlotShort = stripTildeBeforeDates(
-    bestDaySlot ? bestDaySlot.split('(')[0].trim() : primaryWindowLabel
+  const transitSnippet = jupiter
+    ? language === 'hi'
+      ? `${jupSignLoc} में गुरु${!timeUnknown && jupiter.house ? ` (${jupiter.house}वें भाव में)` : ''}`
+      : language === 'en'
+        ? `Jupiter in ${jupSignLoc}${!timeUnknown && jupiter.house ? ` (${jupiter.house}th house)` : ''}`
+        : `Jupiter ${jupSignLoc} mein${!timeUnknown && jupiter.house ? ` (${jupiter.house}th house)` : ''}`
+    : saturn
+      ? language === 'hi'
+        ? `${satSignLoc} में शनि`
+        : language === 'en'
+          ? `Saturn in ${satSignLoc}`
+          : `Saturn ${satSignLoc} mein`
+      : language === 'hi'
+        ? `${moonSignLoc || 'चंद्र'} गोचर`
+        : `${moonSignLoc || 'Moon'} transit`;
+
+  const antarEndPlain = localizeDateRangeString(formatPlainMonthYear(antarEnd), language);
+  const primaryLoc = localizeDateRangeString(primaryWindowLabel, language);
+  const bestSlotShort = localizeDateRangeString(
+    stripTildeBeforeDates(bestDaySlot ? bestDaySlot.split('(')[0].trim() : primaryWindowLabel),
+    language
   );
   const prefix =
     language === 'hi' ? 'कुंडली आधार' : language === 'en' ? 'Chart basis' : 'Kundli aadhar';
   const bestPrefix =
-    language === 'hi' ? 'अगला स्पष्ट दिन' : language === 'hinglish' ? 'best day' : 'next clear slot';
+    language === 'hi' ? 'अगला स्पष्ट दिन' : language === 'hinglish' ? 'best din' : 'next clear slot';
 
   const summaryLine = stripTildeBeforeDates(
     `${prefix}: ${dashaLabel} · ${transitSnippet} · ${bestPrefix} ${bestSlotShort}`
@@ -1011,18 +1090,33 @@ function buildKundliAadhar(
         : dashaLabel,
     },
     {
-      label: language === 'hi' ? 'जन्म आधार' : 'Chart anchor',
+      label:
+        language === 'hi'
+          ? 'जन्म आधार'
+          : language === 'hinglish'
+            ? 'Kundli base'
+            : 'Chart anchor',
       value: buildChartStripSummary(chart, timeUnknown, language),
     },
     {
-      label: language === 'hi' ? 'गोचर और मुख्य खिड़की' : 'Transit & window',
-      value: stripTildeBeforeDates(`${transitSnippet} · ${primaryWindowLabel}`),
+      label:
+        language === 'hi'
+          ? 'गोचर और मुख्य खिड़की'
+          : language === 'hinglish'
+            ? 'Transit aur samay'
+            : 'Transit and window',
+      value: stripTildeBeforeDates(`${transitSnippet} · ${primaryLoc}`),
     },
     ...(bestDaySlot
       ? [
           {
-            label: language === 'hi' ? 'अगला अनुकूल स्लॉट' : 'Next clear slot',
-            value: stripTildeBeforeDates(bestDaySlot),
+            label:
+              language === 'hi'
+                ? 'अगला अनुकूल स्लॉट'
+                : language === 'hinglish'
+                  ? 'Agla achha din'
+                  : 'Next clear slot',
+            value: localizeDateRangeString(stripTildeBeforeDates(bestDaySlot), language),
           },
         ]
       : []),
@@ -1089,7 +1183,7 @@ function buildBalanceScale(
     optionA,
     optionB,
     leftLabel: input.language === 'hi' ? 'सुरक्षा' : input.language === 'en' ? 'Safety' : 'Suraksha',
-    rightLabel: input.language === 'hi' ? 'विकास (Growth)' : 'Growth',
+    rightLabel: input.language === 'hi' ? 'विकास' : 'Growth',
     lines: {
       suraksha: cleanLine(surakshaRaw),
       balanced: cleanLine(balancedRaw),

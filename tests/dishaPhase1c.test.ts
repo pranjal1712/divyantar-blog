@@ -67,7 +67,8 @@ describe('Phase 1c — Founder Decisions (final)', () => {
     expect(en.tabPlan).toBe('Disha');
     expect(hinglish.tabPlan).toBe('Disha');
     expect(hi.tabPlan).toBe('दिशा');
-    expect(en.productLine).toBe('Apni Disha');
+    expect(en.productLine).toBe('Your Disha');
+    expect(hinglish.productLine).toBe('Apni Disha');
     expect(en.disha90DayTitle).toBe('Your next 90 days');
     expect(en.dishaChartLabel).toBe('Life areas');
 

@@ -9,6 +9,7 @@ import {
 import {normalizeSingleProfileId} from '../../lib/homeProfileHelpers';
 import {getDefaultBestWindowForStatus} from '../../lib/homeTodayHelpers';
 import {extractChartLocation} from '../../lib/panchangTimings';
+import {formatTemplate, getAppCopy, getDayVerdictLabel, localizeDateString} from '../../lib/i18n';
 import {useAppStore} from '../../store/useAppStore';
 import type {PillarKey} from '../../types/compass';
 import type {DishaProfileTimelineResponse, WindowStatusKey} from '../../types/v2BuildB';
@@ -31,7 +32,7 @@ const STATUS_META: Record<
     bg: 'rgba(79, 203, 138, 0.16)',
     border: 'rgba(79, 203, 138, 0.45)',
     label: 'Achha samay',
-    labelEn: 'Good',
+    labelEn: 'Good time',
     labelHi: 'अच्छा समय',
   },
   prepare: {
@@ -47,8 +48,8 @@ const STATUS_META: Record<
     bg: 'rgba(229, 72, 77, 0.16)',
     border: 'rgba(229, 72, 77, 0.45)',
     label: 'Sambhal kar',
-    labelEn: 'Careful',
-    labelHi: 'संभल कर',
+    labelEn: 'Be careful',
+    labelHi: 'संभलकर',
   },
 };
 
@@ -163,30 +164,35 @@ export const Disha90DayTimeline: React.FC<{
       const status = pattern[i % pattern.length];
       return {
         dateIst: d.toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'}),
-        dateShort: d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata'}),
-        weekdayShort: d.toLocaleDateString('en-IN', {weekday: 'short', timeZone: 'Asia/Kolkata'}),
+        dateShort: localizeDateString(
+          d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata'}),
+          activeLanguage
+        ),
+        weekdayShort: d.toLocaleDateString(isHi ? 'hi-IN' : 'en-IN', {weekday: 'short', timeZone: 'Asia/Kolkata'}),
         status,
-        statusLabel: isHi
-          ? STATUS_META[status].labelHi
-          : activeLanguage === 'en'
-            ? STATUS_META[status].labelEn
-            : STATUS_META[status].label,
+        statusLabel: getDayVerdictLabel(status, activeLanguage),
         bestSlot: getDefaultBestWindowForStatus(status, d, chartLocation),
         action:
           status === 'good'
             ? isHi
               ? 'अहम बातचीत और आगे कदम बढ़ाने के लिए अच्छा दिन।'
-              : 'Good day to move one meaningful conversation or decision forward.'
+              : activeLanguage === 'hinglish'
+                ? 'Zaroori baat-cheet ya faisla aage badhane ke liye achha din.'
+                : 'Good day to move one important conversation or decision forward.'
             : status === 'careful'
               ? isHi
                 ? 'जल्दबाज़ी टालें; तथ्यों और तैयारी पर ध्यान दें।'
-                : 'Avoid rushing big commitments; verify details calmly.'
+                : activeLanguage === 'hinglish'
+                  ? 'Bade commitments jaldi na karein; pehle details check karein.'
+                  : 'Hold off on big commitments; double-check the details.'
               : isHi
                 ? 'तैयारी और नियमित प्रगति के लिए शांत दिन।'
-                : 'Calm preparation day; outline your next move cleanly.',
+                : activeLanguage === 'hinglish'
+                  ? 'Taiyaari ka din hai; agla kadam shaanti se plan karein.'
+                  : 'Use today for prep; lay out your next step cleanly.',
       };
     });
-  }, [isHi, state.chart]);
+  }, [isHi, activeLanguage, state.chart]);
 
   const free15Days = timeline?.free15Days?.length ? timeline.free15Days : profileId === 'self' ? fallbackDays : [];
   const free15RangeRows = useMemo(() => groupDaysIntoDateRanges(free15Days), [free15Days]);
@@ -519,7 +525,7 @@ export const Disha90DayTimeline: React.FC<{
             return (
               <span key={key} style={{display: 'inline-flex', alignItems: 'center', gap: '5px'}}>
                 <span style={{width: '8px', height: '8px', borderRadius: '50%', background: st.color}} />
-                {isHi ? st.labelHi : activeLanguage === 'en' ? st.labelEn : st.label}
+                {getDayVerdictLabel(key, activeLanguage)}
               </span>
             );
           })}
@@ -569,7 +575,7 @@ export const Disha90DayTimeline: React.FC<{
                       border: `1px solid ${st.border}`,
                     }}
                   >
-                    {isHi ? st.labelHi : activeLanguage === 'en' ? st.labelEn : st.label}
+                    {getDayVerdictLabel(row.status, activeLanguage)}
                   </span>
                 </div>
                 <div style={{fontSize: '13px', lineHeight: 1.48, color: 'rgba(251,245,230,0.86)'}}>
@@ -593,11 +599,15 @@ export const Disha90DayTimeline: React.FC<{
             <span className="ns-label">
               {ninetyDayUnlocked
                 ? isHi
-                  ? '90-दिन का नक्शा · खुला'
-                  : '90-DAY MAP · UNLOCKED'
+                  ? '90-दिन का नक्शा · सक्रिय'
+                  : activeLanguage === 'hinglish'
+                    ? '90-DIN KA NAKSHA · ACTIVE'
+                    : '90-DAY MAP · ACTIVE'
                 : isHi
-                  ? '90-दिन का नक्शा · प्लस'
-                  : '90-DAY MAP · PLUS / FAMILY'}
+                  ? '90-दिन का नक्शा · प्लस / परिवार'
+                  : activeLanguage === 'hinglish'
+                    ? '90-DIN KA NAKSHA · PLUS / FAMILY'
+                    : '90-DAY MAP · PLUS / FAMILY'}
             </span>
             <h3
               style={{
@@ -608,11 +618,10 @@ export const Disha90DayTimeline: React.FC<{
                 color: '#FBF5E6',
               }}
             >
-              {isHi
-                ? 'अगले 90 दिन एक नज़र में'
-                : activeLanguage === 'hinglish'
-                  ? `90-din ka naksha (${goodCount} Achha samay · ${carefulCount} Sambhal kar)`
-                  : `90-day timing map (${goodCount} Supportive · ${carefulCount} Careful)`}
+              {formatTemplate(getAppCopy(activeLanguage).dishaMapSummary, {
+                good: goodCount,
+                careful: carefulCount,
+              })}
             </h3>
           </div>
           {!ninetyDayUnlocked && (
@@ -629,7 +638,11 @@ export const Disha90DayTimeline: React.FC<{
                 fontSize: '12.5px',
               }}
             >
-              {isHi ? '₹299/महीना खोलें' : 'Unlock Plus ₹299/mo'}
+              {isHi
+                ? 'प्लस खोलें ₹299/माह'
+                : activeLanguage === 'hinglish'
+                  ? 'Plus unlock karein ₹299/mah'
+                  : 'Unlock Plus ₹299/mo'}
             </button>
           )}
         </div>

@@ -54,7 +54,7 @@ interface TestChartResponse {
 }
 
 export const ConsoleRulesStudioPage: React.FC = () => {
-  const {user, authReady, canAccess} = useConsoleAuth();
+  const {authReady, canAccess, getIdToken} = useConsoleAuth();
   const [activeTab, setActiveTab] = useState<StudioTab>('exceptions');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -109,8 +109,8 @@ export const ConsoleRulesStudioPage: React.FC = () => {
         'Content-Type': 'application/json',
         ...((init?.headers as Record<string, string> | undefined) ?? {}),
       };
-      if (user) {
-        const token = await user.getIdToken();
+      const token = await getIdToken();
+      if (token) {
         headers.Authorization = `Bearer ${token}`;
       }
       const res = await fetch(url, {...init, headers});
@@ -120,7 +120,7 @@ export const ConsoleRulesStudioPage: React.FC = () => {
       }
       return data as T;
     },
-    [user]
+    [getIdToken]
   );
 
   const loadStudio = useCallback(async () => {
@@ -389,36 +389,36 @@ export const ConsoleRulesStudioPage: React.FC = () => {
         {summary && (
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
             <div className="bg-white border border-stone-200 rounded-xl p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-stone-500">Total rules</div>
+              <div className="text-[11px] uppercase tracking-wider text-stone-600">Total rules</div>
               <div className="text-xl font-semibold text-stone-900 mt-0.5">{summary.total}</div>
-              <div className="text-[11px] text-stone-500">{summary.vedicCount} Vedic · {summary.kpCount} KP</div>
+              <div className="text-[11px] text-stone-600">{summary.vedicCount} Vedic · {summary.kpCount} KP</div>
             </div>
             <div className="bg-white border border-stone-200 rounded-xl p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-stone-500">Active</div>
+              <div className="text-[11px] uppercase tracking-wider text-stone-600">Active</div>
               <div className="text-xl font-semibold text-emerald-700 mt-0.5">{summary.active}</div>
-              <div className="text-[11px] text-stone-500">Cache v{summary.cacheVersion}</div>
+              <div className="text-[11px] text-stone-600">Cache v{summary.cacheVersion}</div>
             </div>
             <div className="bg-white border border-amber-200 rounded-xl p-3.5">
               <div className="text-[11px] uppercase tracking-wider text-amber-700">Exception Queue</div>
               <div className="text-xl font-semibold text-amber-800 mt-0.5">{exceptionQueue.length}</div>
-              <div className="text-[11px] text-stone-500">{summary.needsReview} needs_review</div>
+              <div className="text-[11px] text-stone-600">{summary.needsReview} needs_review</div>
             </div>
             <div className="bg-white border border-stone-200 rounded-xl p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-stone-500">Astrologer Owned</div>
+              <div className="text-[11px] uppercase tracking-wider text-stone-600">Astrologer Owned</div>
               <div className="text-xl font-semibold text-indigo-700 mt-0.5">{summary.astrologerAuthored}</div>
-              <div className="text-[11px] text-stone-500">Outranks auto rules</div>
+              <div className="text-[11px] text-stone-600">Outranks auto rules</div>
             </div>
             <div className="bg-white border border-stone-200 rounded-xl p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-stone-500">Auto-tuned</div>
+              <div className="text-[11px] uppercase tracking-wider text-stone-600">Auto-tuned</div>
               <div className="text-xl font-semibold text-stone-800 mt-0.5">{summary.autoTuned}</div>
-              <div className="text-[11px] text-stone-500">From user ratings</div>
+              <div className="text-[11px] text-stone-600">From user ratings</div>
             </div>
             <div className="bg-white border border-stone-200 rounded-xl p-3.5">
-              <div className="text-[11px] uppercase tracking-wider text-stone-500">Hybrid Areas</div>
+              <div className="text-[11px] uppercase tracking-wider text-stone-600">Hybrid Areas</div>
               <div className="text-xl font-semibold text-stone-900 mt-0.5">
                 {areaGates.filter((g) => g.mode === 'hybrid').length} / {areaGates.length}
               </div>
-              <div className="text-[11px] text-stone-500">Default: shadow</div>
+              <div className="text-[11px] text-stone-600">Default: shadow</div>
             </div>
           </div>
         )}
@@ -464,11 +464,11 @@ export const ConsoleRulesStudioPage: React.FC = () => {
         {activeTab === 'exceptions' && (
           <div className="space-y-3">
             {loading ? (
-              <div className="text-sm text-stone-500 py-8 text-center">Loading exception queue…</div>
+              <div className="text-sm text-stone-600 py-8 text-center">Loading exception queue…</div>
             ) : exceptionQueue.length === 0 ? (
               <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center">
                 <p className="text-base font-medium text-stone-900">Exception Queue is clear</p>
-                <p className="text-sm text-stone-500 mt-1">
+                <p className="text-sm text-stone-600 mt-1">
                   Zero rules currently need astrologer review, have conflicts, or fell below rating thresholds.
                 </p>
               </div>
@@ -490,16 +490,16 @@ export const ConsoleRulesStudioPage: React.FC = () => {
                       <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">
                         {rule.status}
                       </span>
-                      <span className="text-stone-500">
+                      <span className="text-stone-600">
                         Affected users: <strong>{rule.affectedUsersCount ?? 0}</strong>
                       </span>
-                      <span className="text-stone-500">Weight: {rule.weight}/5</span>
+                      <span className="text-stone-600">Weight: {rule.weight}/5</span>
                     </div>
                     {rule.reviewReason && (
                       <p className="text-xs font-medium text-amber-800">{rule.reviewReason}</p>
                     )}
                     <p className="text-sm text-stone-800">{rule.effect.hinglish}</p>
-                    <p className="text-xs text-stone-500">{rule.classicalBasis}</p>
+                    <p className="text-xs text-stone-600">{rule.classicalBasis}</p>
                     <pre className="text-[11px] bg-stone-50 border border-stone-200 rounded-lg p-2 overflow-x-auto text-stone-700">
                       {JSON.stringify(rule.condition)}
                     </pre>
@@ -590,7 +590,7 @@ export const ConsoleRulesStudioPage: React.FC = () => {
               </select>
             </div>
 
-            <div className="text-xs text-stone-500">Showing {allRules.length} rules</div>
+            <div className="text-xs text-stone-600">Showing {allRules.length} rules</div>
 
             <div className="bg-white border border-stone-200 rounded-xl divide-y divide-stone-100 max-h-[560px] overflow-y-auto">
               {allRules.slice(0, 120).map((rule) => (
@@ -613,12 +613,12 @@ export const ConsoleRulesStudioPage: React.FC = () => {
                       >
                         {rule.status}
                       </span>
-                      <span className="text-[11px] text-stone-500">
+                      <span className="text-[11px] text-stone-600">
                         {rule.source} · w={rule.weight} · conf={rule.confidence} · v{rule.version}
                       </span>
                     </div>
                     <p className="text-xs text-stone-700 truncate">{rule.effect.hinglish}</p>
-                    <p className="text-[11px] text-stone-500">{rule.classicalBasis}</p>
+                    <p className="text-[11px] text-stone-600">{rule.classicalBasis}</p>
                   </div>
                   <button
                     type="button"
@@ -845,7 +845,7 @@ export const ConsoleRulesStudioPage: React.FC = () => {
                         </span>
                       </div>
                       <p className="text-stone-800">{m.rule.effect.hinglish}</p>
-                      <p className="text-[11px] text-stone-500">
+                      <p className="text-[11px] text-stone-600">
                         Evidence: {m.matchedEvidence} · Basis: {m.rule.classicalBasis}
                       </p>
                     </div>
@@ -873,14 +873,14 @@ export const ConsoleRulesStudioPage: React.FC = () => {
               </button>
             </div>
             {spotSamples.length === 0 ? (
-              <div className="bg-white border border-stone-200 rounded-xl p-6 text-center text-sm text-stone-500">
+              <div className="bg-white border border-stone-200 rounded-xl p-6 text-center text-sm text-stone-600">
                 No recent Ask answers available in the current environment yet.
               </div>
             ) : (
               spotSamples.map((s) => (
                 <div key={s.askId} className="bg-white border border-stone-200 rounded-xl p-4 space-y-1.5 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-stone-500">{s.askId}</span>
+                    <span className="font-mono text-stone-600">{s.askId}</span>
                     <span className="px-2 py-0.5 rounded bg-stone-100 font-semibold">{s.area}</span>
                     <span className="px-2 py-0.5 rounded bg-stone-100">{s.rulesModeUsed}</span>
                     <span className="text-stone-600">Matched rules: {s.matchedRuleCount}</span>
@@ -907,14 +907,14 @@ export const ConsoleRulesStudioPage: React.FC = () => {
                   <h2 className="text-lg font-serif font-semibold text-stone-900">
                     Edit Rule · {editingRule.id}
                   </h2>
-                  <p className="text-xs text-stone-500">
+                  <p className="text-xs text-stone-600">
                     Saving marks source = astrologer (outranks auto rules), creates v{editingRule.version + 1}, and invalidates cache immediately.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setEditingRule(null)}
-                  className="text-xs font-semibold text-stone-500 hover:text-stone-900"
+                  className="text-xs font-semibold text-stone-600 hover:text-stone-900"
                 >
                   Close
                 </button>

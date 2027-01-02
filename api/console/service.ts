@@ -389,6 +389,70 @@ export async function deleteUserRefundRequests(uid: string): Promise<void> {
   }
 }
 
+function buildAnonymisedRefundDoc(
+  raw: Record<string, unknown>,
+  erasedUid: string,
+  nowIso: string
+): Record<string, unknown> {
+  const kept: Record<string, unknown> = {
+    id: raw.id,
+    uid: erasedUid,
+    orderId: raw.orderId ?? null,
+    status: raw.status ?? 'requested',
+    recordedBy: raw.recordedBy ?? 'owner',
+    createdAt: raw.createdAt ?? nowIso,
+    anonymisedAt: nowIso,
+    erased: true,
+  };
+  for (const key of [
+    'purchaseId',
+    'razorpayOrderId',
+    'razorpayPaymentId',
+    'razorpayRefundId',
+    'amount',
+    'amountInr',
+    'currency',
+    'updatedAt',
+  ] as const) {
+    if (raw[key] !== undefined && raw[key] !== null) {
+      kept[key] = raw[key];
+    }
+  }
+  return kept;
+}
+
+export async function anonymiseUserRefundRequests(
+  uid: string,
+  erasedUid: string,
+  nowIso: string = new Date().toISOString()
+): Promise<number> {
+  let count = 0;
+  const seenIds = new Set<string>();
+  const db = getAdminDb();
+  const snap = await db.collection('refundRequests').where('uid', '==', uid).get();
+  for (const docSnap of snap.docs) {
+    const raw = (docSnap.data() ?? {}) as Record<string, unknown>;
+    const id = typeof raw.id === 'string' && raw.id ? raw.id : docSnap.id;
+    const cleaned = buildAnonymisedRefundDoc({...raw, id}, erasedUid, nowIso);
+    await docSnap.ref.set(cleaned, {merge: false});
+    refundRequestsMemory.set(id, cleaned as unknown as RefundRequestRecord);
+    seenIds.add(id);
+    count += 1;
+  }
+  for (const [id, rec] of refundRequestsMemory.entries()) {
+    if (rec.uid === uid && !seenIds.has(id)) {
+      const cleaned = buildAnonymisedRefundDoc(
+        rec as unknown as Record<string, unknown>,
+        erasedUid,
+        nowIso
+      );
+      refundRequestsMemory.set(id, cleaned as unknown as RefundRequestRecord);
+      count += 1;
+    }
+  }
+  return count;
+}
+
 // =========================================================================
 // Console Counts
 // =========================================================================
@@ -1593,6 +1657,10 @@ export async function invalidateServerSessionCachesForUser(
 ): Promise<void> {
   deleteUserOnboardingMemory(uid, phone);
   await deleteUserSuggestedCache(uid).catch(() => {});
+}
+
+export function clearTestUserMemoryForUid(uid: string): void {
+  testUsersMemory.delete(uid);
 }
 
 export function resetConsoleMemoryForTest(): void {

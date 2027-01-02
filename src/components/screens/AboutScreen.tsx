@@ -453,10 +453,10 @@ export const AboutScreen: React.FC = () => {
                   }}
                 >
                   {isHi
-                    ? 'कोई बात नहीं — हम आपकी जन्म तिथि और स्थान से चंद्र राशि, नक्षत्र और दशा निकाल लेंगे।'
+                    ? 'कोई बात नहीं। हम आपकी जन्म तिथि और स्थान से चंद्र राशि, नक्षत्र और दशा निकाल लेंगे।'
                     : isHinglish
-                      ? 'Koi baat nahi — hum date aur place se Moon sign, nakshatra aur dasha calculate kar lenge.'
-                      : 'No problem — we calculate your Moon sign, nakshatra, and dasha from your birth date and place.'}
+                      ? 'Koi baat nahi. Hum date aur place se Moon sign, nakshatra aur dasha calculate kar lenge.'
+                      : 'No problem. We calculate your Moon sign, nakshatra, and dasha from your birth date and place.'}
                 </div>
               )}
             </div>
@@ -500,9 +500,9 @@ export const AboutScreen: React.FC = () => {
           >
             {!state.uid
               ? isHi
-                ? 'आगे बढ़ें — जवाब पाएं →'
+                ? 'आगे बढ़ें, जवाब पाएं →'
                 : isHinglish
-                  ? 'Aage badhein — jawaab paayein →'
+                  ? 'Aage badhein, jawaab paayein →'
                   : 'Continue to get my answer →'
               : isHi
                 ? 'मेरा जवाब देखें →'

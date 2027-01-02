@@ -20,10 +20,10 @@ interface LandingCopy {
 
 const LANDING_COPY: Record<LanguageCode, LandingCopy> = {
   en: {
-    headlineBefore: 'Clarity for the decisions ',
+    headlineBefore: 'Clear timing for the decisions ',
     headlineEm: 'that matter.',
     valueLine:
-      'Calm Vedic timing and practical guidance built from your real birth chart.',
+      'Vedic timing and practical steps from your real birth chart.',
     freeLabel: 'Your first question is free',
     placeholder: 'Ask about relationships, career, or a big decision…',
     cta: 'See my answer',
@@ -38,9 +38,9 @@ const LANDING_COPY: Record<LanguageCode, LandingCopy> = {
   },
   hinglish: {
     headlineBefore: 'Zindagi ke bade faislon mein ',
-    headlineEm: 'saaf clarity.',
+    headlineEm: 'saaf disha.',
     valueLine:
-      'Aapki asli kundli aur chal rahi dasha se shaant, practical guidance.',
+      'Aapki asli kundli aur chal rahi dasha se seedhi, kaam ki salah.',
     freeLabel: 'Aapka pehla sawaal free hai',
     placeholder: 'Rishte, career ya kisi bade faisle par poochiye…',
     cta: 'Mera jawaab dekhein',

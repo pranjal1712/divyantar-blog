@@ -4,10 +4,11 @@ import {formatAskCreditsLeft, getAskCreditStatus} from '../../lib/askProfileHelp
 import {getActiveAuthUser} from '../../lib/betaSession';
 import {getFirstName} from '../../lib/homeProfileHelpers';
 import {computeProfileCompleteness, formatBirthPlaceDisplay} from '../../lib/validation';
-import {LANGUAGE_REGISTRY} from '../../lib/i18n';
+import {formatTemplate, getAppCopy, LANGUAGE_REGISTRY} from '../../lib/i18n';
 import {ASTROLOGER_CALL_OFFER} from '../../lib/pricingCatalog';
+import {formatIstDateTime, isSafeHttpsUrl} from '../../lib/ics';
 import {useAppStore} from '../../store/useAppStore';
-import type {LanguageCode} from '../../types/divtara';
+import type {CallRequestRecord, LanguageCode} from '../../types/divtara';
 import type {ClientPurchaseSummary, ClientSubscriptionSummary} from '../../types/v2BuildB';
 import {
   SUPPORT_EMAIL,
@@ -65,10 +66,12 @@ export const ServicesTab: React.FC = () => {
   const [purchases, setPurchases] = useState<ClientPurchaseSummary[]>([]);
   const [purchasesLoaded, setPurchasesLoaded] = useState(false);
   const [subscription, setSubscription] = useState<ClientSubscriptionSummary | null>(null);
+  const [myBookings, setMyBookings] = useState<CallRequestRecord[]>([]);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [subActionBusy, setSubActionBusy] = useState<'cancel' | 'addon' | null>(null);
 
   const isHi = state.language === 'hi';
+  const isHinglish = state.language === 'hinglish';
   const activeLanguages = LANGUAGE_REGISTRY.filter((entry) => entry.enabled);
   const subscriptionsEnabled =
     typeof state.billingCatalog?.subscriptionsEnabled === 'boolean'
@@ -84,18 +87,28 @@ export const ServicesTab: React.FC = () => {
     const user = getActiveAuthUser();
     if (!user) {
       setPurchasesLoaded(true);
+      setMyBookings(state.callRequest ? [state.callRequest] : []);
       return;
     }
     void user
       .getIdToken()
       .then(async (token) => {
-        const [purchRes, subRes] = await Promise.all([
+        const [purchRes, subRes, callsRes] = await Promise.all([
           api.listBillingPurchases(token).catch(() => ({purchases: []})),
           api.getCurrentSubscription(token).catch(() => ({subscription: null})),
+          api.listMyCallRequests(token).catch(() => ({calls: []})),
         ]);
         if (active) {
           setPurchases(Array.isArray(purchRes.purchases) ? purchRes.purchases : []);
           setSubscription(subRes.subscription ?? null);
+          const fetchedCalls = Array.isArray(callsRes.calls) ? callsRes.calls : [];
+          if (fetchedCalls.length > 0) {
+            setMyBookings(fetchedCalls);
+          } else if (state.callRequest) {
+            setMyBookings([state.callRequest]);
+          } else {
+            setMyBookings([]);
+          }
           setPurchasesLoaded(true);
         }
       })
@@ -105,7 +118,13 @@ export const ServicesTab: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [state.uid, state.billingCatalog?.state?.updatedAt]);
+  }, [
+    state.uid,
+    state.billingCatalog?.state?.updatedAt,
+    state.callRequest?.id,
+    state.callRequest?.status,
+    state.callRequest?.scheduledAt,
+  ]);
 
   const handleCancelSubscription = async () => {
     const user = getActiveAuthUser();
@@ -517,7 +536,7 @@ export const ServicesTab: React.FC = () => {
                     lineHeight: 1.45,
                   }}
                 >
-                  <strong>Payment issue:</strong> We couldn&apos;t process your latest renewal. Your plan stays active for a 3-day grace period while Razorpay retries — please check your UPI Autopay or card mandate.
+                  <strong>Payment issue:</strong> We couldn&apos;t process your latest renewal. Your plan stays active for a 3-day grace period while Razorpay retries. Please check your UPI Autopay or card mandate.
                 </div>
               )}
 
@@ -641,7 +660,13 @@ export const ServicesTab: React.FC = () => {
         );
       })()}
 
-      <div className="h2">{isHi ? 'आपका मार्गदर्शन' : 'Your guidance'}</div>
+      <div className="h2">
+        {state.language === 'hi'
+          ? 'आपका मार्गदर्शन'
+          : state.language === 'hinglish'
+            ? 'Aapka maargdarshan'
+            : 'Your account'}
+      </div>
       <div className="sec" style={{marginTop: '6px'}}>
         <div className="card lst fitwide">
           <button
@@ -654,11 +679,13 @@ export const ServicesTab: React.FC = () => {
               <Icon name="people" />
             </span>
             <span>
-              <b>{isHi ? 'परिवार और कपल (Parivaar)' : 'Parivaar — Family & Couple'}</b>
+              <b>{getAppCopy(state.language).familyMenuRowTitle}</b>
               <span className="d">
                 {state.familyOverview && state.familyOverview.members.length > 0
-                  ? `${state.familyOverview.members.length} member${state.familyOverview.members.length > 1 ? 's' : ''} · 15-day Together strip & Ashtakoot match`
-                  : 'Add family members, see Together days & Ashtakoot /36 compatibility'}
+                  ? formatTemplate(getAppCopy(state.language).familyMenuRowSubCount, {
+                      count: state.familyOverview.members.length,
+                    })
+                  : getAppCopy(state.language).familyMenuRowSubEmpty}
               </span>
             </span>
             <span>
@@ -678,12 +705,16 @@ export const ServicesTab: React.FC = () => {
             <span>
               <b>
                 {subscriptionsEnabled
-                  ? isHi
+                  ? state.language === 'hi'
                     ? 'प्लान और सवाल'
-                    : 'Plan & questions'
-                  : isHi
+                    : state.language === 'hinglish'
+                      ? 'Plan aur sawaal'
+                      : 'Plan and questions'
+                  : state.language === 'hi'
                     ? 'सवाल पैक और रिपोर्ट'
-                    : 'Question packs & reports'}
+                    : state.language === 'hinglish'
+                      ? 'Sawaal pack aur reports'
+                      : 'Question packs and reports'}
               </b>
               <span className="d" data-testid="you-credits-summary">
                 {subscriptionsEnabled
@@ -706,15 +737,185 @@ export const ServicesTab: React.FC = () => {
               <Icon name="guide" />
             </span>
             <span>
-              <b>Talk to a Guide</b>
+              <b>
+                {isHi
+                  ? ASTROLOGER_CALL_OFFER.labelHi
+                  : isHinglish
+                    ? ASTROLOGER_CALL_OFFER.labelHinglish
+                    : ASTROLOGER_CALL_OFFER.labelEn}
+              </b>
               <span className="d">
-                Request an optional 20-minute 1-on-1 call with a human guide
+                {isHi
+                  ? `${ASTROLOGER_CALL_OFFER.priceSummaryHi} · अनुभवी ज्योतिषी के साथ 1-ऑन-1 सत्र`
+                  : isHinglish
+                    ? `${ASTROLOGER_CALL_OFFER.priceSummaryHinglish} · Anubhavi astrologer ke saath 1-on-1 session`
+                    : `${ASTROLOGER_CALL_OFFER.priceSummaryEn} · One-on-one session on your chart`}
               </span>
             </span>
-            <span>
-              <Icon name="chev" />
+            <span className="chip">
+              {ASTROLOGER_CALL_OFFER.priceFormatted}
             </span>
           </button>
+
+          {/* My bookings section */}
+          {myBookings.length > 0 && (
+            <div
+              className="card"
+              data-testid="you-my-bookings-section"
+              style={{marginTop: '8px', marginBottom: '8px', padding: '14px'}}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+              >
+                <div className="lbl2" style={{margin: 0}}>
+                  {isHi ? 'मेरी बुकिंग' : isHinglish ? 'Meri bookings' : 'My bookings'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('guide')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#F7B84F',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  {isHi ? 'विवरण देखें' : isHinglish ? 'Details dekhein' : 'View details'}
+                </button>
+              </div>
+              <div style={{display: 'grid', gap: '10px', marginTop: '10px'}}>
+                {myBookings.slice(0, 5).map((booking) => {
+                  const statusLabel =
+                    booking.status === 'scheduled'
+                      ? isHi
+                        ? 'समय तय'
+                        : isHinglish
+                          ? 'Scheduled'
+                          : 'Scheduled'
+                      : booking.status === 'completed'
+                        ? isHi
+                          ? 'पूरा हुआ'
+                          : isHinglish
+                            ? 'Completed'
+                            : 'Completed'
+                        : booking.status === 'cancelled'
+                          ? isHi
+                            ? 'रद्द'
+                            : isHinglish
+                              ? 'Cancelled'
+                              : 'Cancelled'
+                          : isHi
+                            ? 'बुक हुआ'
+                            : isHinglish
+                              ? 'Booked'
+                              : 'Booked';
+                  const payLabel =
+                    booking.paymentStatus === 'paid'
+                      ? isHi
+                        ? `₹${(booking.paymentAmountInr ?? ASTROLOGER_CALL_OFFER.priceInr).toLocaleString('en-IN')} भुगतान हुआ`
+                        : `INR ${(booking.paymentAmountInr ?? ASTROLOGER_CALL_OFFER.priceInr).toLocaleString('en-IN')} paid`
+                      : booking.paymentStatus === 'entitlement'
+                        ? isHi
+                          ? 'पैक में शामिल'
+                          : isHinglish
+                            ? 'Pack mein shamil'
+                            : 'Included in pack'
+                        : null;
+                  const safeJoin = isSafeHttpsUrl(booking.meetLink) ? booking.meetLink! : null;
+                  return (
+                    <div
+                      key={booking.id}
+                      data-testid={`my-booking-item-${booking.id}`}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        background: 'var(--soft)',
+                        border: '1px solid var(--line)',
+                        display: 'grid',
+                        gap: '4px',
+                        fontSize: '13px',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '8px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <strong style={{color: 'var(--ink)'}}>
+                          {isHi
+                            ? '30 मिनट का ज्योतिषी सत्र'
+                            : isHinglish
+                              ? '30-minute astrologer session'
+                              : '30-minute astrologer session'}
+                        </strong>
+                        <span className={`chip${booking.status === 'scheduled' ? ' g' : ''}`}>
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <div style={{fontSize: '12px', color: 'var(--mut)'}}>
+                        {isHi ? 'बुकिंग आईडी:' : 'Booking ID:'} {booking.id}
+                        {payLabel ? ` · ${payLabel}` : ''}
+                      </div>
+                      {booking.scheduledAt ? (
+                        <div
+                          data-testid={`my-booking-scheduled-${booking.id}`}
+                          style={{
+                            fontSize: '13px',
+                            fontWeight: 600,
+                            color: '#6FE3A5',
+                            marginTop: '2px',
+                          }}
+                        >
+                          {isHi
+                            ? `तय समय: ${formatIstDateTime(booking.scheduledAt)}`
+                            : isHinglish
+                              ? `Confirmed time: ${formatIstDateTime(booking.scheduledAt)}`
+                              : `Confirmed time: ${formatIstDateTime(booking.scheduledAt)}`}
+                        </div>
+                      ) : booking.status === 'requested' || booking.status === 'confirming' ? (
+                        <div style={{fontSize: '12.5px', color: 'var(--ink)'}}>
+                          {isHi
+                            ? 'हम व्हाट्सऐप पर सटीक समय की पुष्टि करेंगे।'
+                            : isHinglish
+                              ? 'Hum WhatsApp par exact time confirm karenge.'
+                              : "We'll confirm the exact time on WhatsApp."}
+                        </div>
+                      ) : null}
+                      {booking.status === 'scheduled' && safeJoin && (
+                        <div style={{marginTop: '4px'}}>
+                          <a
+                            href={safeJoin}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              color: '#F7B84F',
+                              fontWeight: 600,
+                              fontSize: '12.5px',
+                              textDecoration: 'underline',
+                            }}
+                          >
+                            {isHi ? 'कॉल लिंक खोलें' : isHinglish ? 'Call link kholein' : 'Open call link'}
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <button
             type="button"
@@ -1035,29 +1236,6 @@ export const ServicesTab: React.FC = () => {
               <span className="d">Plain-language chart facts &amp; life periods</span>
             </span>
             <span className="chip ok">Free</span>
-          </button>
-
-          <button type="button" className="li" onClick={() => setTab('guide')}>
-            <span className="ib">
-              <Icon name="guide" />
-            </span>
-            <span>
-              <b>{isHi ? ASTROLOGER_CALL_OFFER.labelHi : ASTROLOGER_CALL_OFFER.labelEn}</b>
-              <span className="d">
-                {isHi
-                  ? ASTROLOGER_CALL_OFFER.priceSummaryHi
-                  : state.language === 'hinglish'
-                    ? ASTROLOGER_CALL_OFFER.priceSummaryHinglish
-                    : ASTROLOGER_CALL_OFFER.priceSummaryEn}
-              </span>
-            </span>
-            <span className="chip ok">
-              {isHi
-                ? ASTROLOGER_CALL_OFFER.betaBadgeHi
-                : state.language === 'hinglish'
-                  ? ASTROLOGER_CALL_OFFER.betaBadgeHinglish
-                  : ASTROLOGER_CALL_OFFER.betaBadgeEn}
-            </span>
           </button>
         </div>
       </div>

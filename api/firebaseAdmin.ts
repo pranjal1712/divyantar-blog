@@ -6,7 +6,12 @@ import {getAuth, type DecodedIdToken} from 'firebase-admin/auth';
 import {getFirestore, type Firestore} from 'firebase-admin/firestore';
 import {isBetaSessionToken, verifyBetaSessionToken} from './auth/betaSessionToken.ts';
 import {LAUNCH_DEFAULTS} from './config/launchDefaults.ts';
-import {getAuthMode, isPhoneInTestPhoneAllowlist} from './config/launchFlags.ts';
+import {
+  getAuthMode,
+  getConsoleAdminEmails,
+  getConsoleAstrologerEmails,
+  isPhoneInTestPhoneAllowlist,
+} from './config/launchFlags.ts';
 import {isTestEnvironment} from './safety/dataSafetyGuard.ts';
 import {
   getInMemoryTestFirestore,
@@ -167,7 +172,7 @@ export async function verifyBearerToken(
     if (!verified) return null;
     if (getAuthMode() === 'sms') {
       const tokenAuthMode = (verified as Record<string, unknown>).auth_mode;
-      if (tokenAuthMode === 'firebase_sms') {
+      if (tokenAuthMode === 'firebase_sms' || tokenAuthMode === 'msg91_sms') {
         return verified;
       }
       if (
@@ -256,10 +261,16 @@ export function isAdminToken(
   rawAdminPhones: string | undefined = process.env.ADMIN_PHONES
 ): boolean {
   if (!decoded) return false;
-  if (decoded.role === 'admin' || decoded.admin === true) {
+  if (decoded.role === 'admin' || decoded.role === 'owner' || decoded.admin === true) {
     return true;
   }
-  if (decoded.email === ADMIN_EMAIL && decoded.email_verified === true) {
+  const normalizedEmail =
+    typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+  if (
+    normalizedEmail &&
+    decoded.email_verified === true &&
+    (normalizedEmail === ADMIN_EMAIL || getConsoleAdminEmails().includes(normalizedEmail))
+  ) {
     return true;
   }
   const tokenPhone = getDecodedTokenPhone(decoded);
@@ -274,7 +285,19 @@ export function isAdminToken(
 
 export function isGuideToken(decoded: DecodedIdToken | null): boolean {
   if (!decoded) return false;
-  return decoded.role === 'guide' || decoded.guide === true;
+  if (decoded.role === 'guide' || decoded.role === 'astrologer' || decoded.guide === true) {
+    return true;
+  }
+  const normalizedEmail =
+    typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+  if (
+    normalizedEmail &&
+    decoded.email_verified === true &&
+    getConsoleAstrologerEmails().includes(normalizedEmail)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function isGuideOrAdminToken(
@@ -294,10 +317,55 @@ export interface AdminRoleSyncResult {
   refreshTokenRequired: boolean;
 }
 
+async function lookupFirestoreRoleForToken(
+  decoded: DecodedIdToken,
+  tokenPhone: string | null
+): Promise<'admin' | 'guide' | null> {
+  try {
+    const db = getAdminDb();
+    const email =
+      typeof decoded.email === 'string' && decoded.email_verified === true
+        ? decoded.email.trim().toLowerCase()
+        : '';
+
+    const adminsSnap = await db.collection('admins').get();
+    for (const doc of adminsSnap.docs) {
+      const data = (doc.data() ?? {}) as Record<string, unknown>;
+      const docEmail = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
+      const docPhone = typeof data.phone === 'string' ? normalizeE164Phone(data.phone) : null;
+      const matched =
+        (email && (docEmail === email || doc.id.toLowerCase() === email)) ||
+        (tokenPhone && docPhone === tokenPhone) ||
+        doc.id === decoded.uid ||
+        data.uid === decoded.uid;
+      if (matched) {
+        const rawRole = typeof data.role === 'string' ? data.role.trim().toLowerCase() : '';
+        if (rawRole === 'astrologer' || rawRole === 'guide') {
+          return 'guide';
+        }
+        return 'admin';
+      }
+    }
+
+    const guidesSnap = await db.collection('guides').get();
+    for (const doc of guidesSnap.docs) {
+      const data = (doc.data() ?? {}) as Record<string, unknown>;
+      const docPhone = typeof data.phone === 'string' ? normalizeE164Phone(data.phone) : null;
+      if (doc.id === decoded.uid || data.uid === decoded.uid || (tokenPhone && docPhone === tokenPhone)) {
+        return 'guide';
+      }
+    }
+  } catch {
+    // Non-fatal fallback when Firestore is unavailable
+  }
+  return null;
+}
+
 /**
  * When a signed-in user's verified Firebase phone_number (or verified_phone custom claim)
  * is listed in env ADMIN_PHONES, automatically grants admin + guide custom claims
- * and writes admins/{uid} + guides/{uid}.
+ * and writes admins/{uid} + guides/{uid}. Also resolves allowlisted admin/astrologer
+ * emails and existing Firestore admins/guides docs and syncs custom claims when needed.
  */
 export async function grantAdminRoleIfAllowed(
   decoded: DecodedIdToken,
@@ -313,16 +381,54 @@ export async function grantAdminRoleIfAllowed(
   const matchedAdminPhone = Boolean(tokenPhone && isPhoneInAdminPhones(tokenPhone, adminPhonesRaw));
 
   if (!matchedAdminPhone) {
-    const isAdmin = isAdminToken(decoded, adminPhonesRaw);
-    const isGuide = isGuideOrAdminToken(decoded, adminPhonesRaw);
+    let isAdmin = isAdminToken(decoded, adminPhonesRaw);
+    let isGuide = isGuideOrAdminToken(decoded, adminPhonesRaw);
+    if (!isAdmin && !isGuide && !options?.writeRoleDocsFn) {
+      const fsRole = await lookupFirestoreRoleForToken(decoded, tokenPhone);
+      if (fsRole === 'admin') {
+        isAdmin = true;
+        isGuide = true;
+      } else if (fsRole === 'guide') {
+        isGuide = true;
+      }
+    }
+
+    let claimsUpdated = false;
+    const needsAdminClaimSync =
+      isAdmin && !(decoded.role === 'admin' && decoded.admin === true && decoded.guide === true);
+    const needsGuideClaimSync =
+      !isAdmin && isGuide && !(decoded.role === 'guide' && decoded.guide === true);
+    if ((needsAdminClaimSync || needsGuideClaimSync) && !options?.writeRoleDocsFn) {
+      const targetClaims = isAdmin
+        ? {role: 'admin', admin: true, guide: true}
+        : {role: 'guide', guide: true};
+      try {
+        if (options?.setClaimsFn) {
+          await options.setClaimsFn(decoded.uid, targetClaims);
+          claimsUpdated = true;
+        } else if (!isTestEnvironment()) {
+          const authClient = getAuth(getAdminApp());
+          const userRecord = await authClient.getUser(decoded.uid);
+          const existingClaims = (userRecord.customClaims ?? {}) as Record<string, unknown>;
+          await authClient.setCustomUserClaims(decoded.uid, {
+            ...existingClaims,
+            ...targetClaims,
+          });
+          claimsUpdated = true;
+        }
+      } catch {
+        // Non-fatal when preview/Cloud Run SA lacks Auth IAM
+      }
+    }
+
     return {
       matchedAdminPhone: false,
       role: isAdmin ? 'admin' : isGuide ? 'guide' : 'user',
       isAdmin,
       isGuide,
-      claimsUpdated: false,
+      claimsUpdated,
       firestoreUpdated: false,
-      refreshTokenRequired: false,
+      refreshTokenRequired: claimsUpdated,
     };
   }
 

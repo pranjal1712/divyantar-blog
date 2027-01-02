@@ -130,14 +130,18 @@ describe('Part 3 — Red-flag distress messages -> calm India helpline card (25+
     const events = listSafetyEventsMemoryForTest();
     expect(events.length).toBeGreaterThanOrEqual(1);
     const last = events[events.length - 1];
-    expect(Object.keys(last).sort()).toEqual(['ts', 'type']);
+    expect(Object.keys(last).sort()).toEqual(['category', 'ts', 'type']);
     expect(last.type).toBe('crisis_self_harm');
     expect(JSON.stringify(events)).not.toContain(secretDistressText);
     expect(JSON.stringify(events)).not.toContain(uid);
 
     // Also verify logSafetyEvent directly
     const direct = await logSafetyEvent('crisis_self_harm', new Date('2026-12-08T10:00:00.000Z'));
-    expect(direct).toEqual({type: 'crisis_self_harm', ts: '2026-12-08T10:00:00.000Z'});
+    expect(direct).toEqual({
+      category: 'self_harm',
+      type: 'crisis_self_harm',
+      ts: '2026-12-08T10:00:00.000Z',
+    });
   });
 
   it('renders SafetyCareCard calmly with tap-to-call tel: links, neutral styling (no var(--red)), and Back to Divyantar', () => {

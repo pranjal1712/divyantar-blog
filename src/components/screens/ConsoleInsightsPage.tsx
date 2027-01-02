@@ -261,7 +261,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
       <section className="bg-white border border-[#E5DCCB] rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
               Cohort Filters
             </p>
             <p className="text-xs text-[#6B6258] mt-0.5">
@@ -464,7 +464,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
           <section className="bg-white border border-[#E5DCCB] rounded-2xl p-5 space-y-3">
             <div className="flex items-baseline justify-between gap-2">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                   1 · Tester Funnel
                 </p>
                 <p className="text-sm font-semibold text-[#1B1917]">
@@ -479,7 +479,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
               >
                 <div className="rounded-xl bg-[#FAF6F0] border border-[#E5DCCB] p-3.5 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8A5F24]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7A5119]">
                       Time to first reading
                     </p>
                     <p className="text-xs text-[#6B6258] mt-0.5">
@@ -502,7 +502,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
 
                 <div className="rounded-xl bg-[#FAF6F0] border border-[#E5DCCB] p-3.5 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8A5F24]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7A5119]">
                       First reading → first question
                     </p>
                     <p className="text-xs text-[#6B6258] mt-0.5">
@@ -533,7 +533,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
                     <span className="text-xl font-semibold tabular-nums text-[#1B1917]">
                       {step.count}
                     </span>
-                    <span className="block text-[11px] font-semibold text-[#8A5F24] tabular-nums">
+                    <span className="block text-[11px] font-semibold text-[#7A5119] tabular-nums">
                       {step.pctOfBase}%
                     </span>
                   </div>
@@ -548,7 +548,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#8A5F24]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                     Homepage conversion funnel (by day · IST)
                   </p>
                   <p className="text-xs text-[#6B6258]">
@@ -595,7 +595,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
                           <td className="py-2 px-2 text-right font-semibold text-emerald-700">
                             {row.first_answer_shown}
                           </td>
-                          <td className="py-2 pl-2 text-right font-semibold text-[#8A5F24]">
+                          <td className="py-2 pl-2 text-right font-semibold text-[#7A5119]">
                             {row.heroToAnswerPct}%
                           </td>
                         </tr>
@@ -613,7 +613,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#8A5F24]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                     Monthly attribution by landing page
                   </p>
                   <p className="text-xs text-[#6B6258]">
@@ -672,7 +672,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#8A5F24]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                     Conversion by utm_campaign
                   </p>
                   <p className="text-xs text-[#6B6258]">
@@ -713,7 +713,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
                           <td className="py-2 px-2 text-right font-semibold text-emerald-700">
                             ₹{row.revenueInr.toLocaleString('en-IN')}
                           </td>
-                          <td className="py-2 pl-2 text-right font-semibold text-[#8A5F24]">
+                          <td className="py-2 pl-2 text-right font-semibold text-[#7A5119]">
                             {row.freeToPaidPct}%
                           </td>
                         </tr>
@@ -729,7 +729,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
           <section className="bg-white border border-[#E5DCCB] rounded-2xl p-5 space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                   2 · Accuracy &amp; Reality Score
                 </p>
                 <p className="text-xs text-[#6B6258]">
@@ -768,7 +768,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
           {/* 3. Usefulness & 4. Engagement */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <section className="bg-white border border-[#E5DCCB] rounded-2xl p-5 space-y-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                 3 · Usefulness
               </p>
               <div className="grid grid-cols-3 gap-3">
@@ -804,7 +804,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
             </section>
 
             <section className="bg-white border border-[#E5DCCB] rounded-2xl p-5 space-y-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                 4 · Engagement &amp; Retention
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -863,7 +863,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
                   </div>
                 ))
               ) : (
-                <p className="text-xs text-[#786E62]">No focus area data yet.</p>
+                <p className="text-xs text-[#5C5348]">No focus area data yet.</p>
               )}
             </div>
             <div className="bg-white border border-[#E5DCCB] rounded-2xl p-4 space-y-2.5">
@@ -878,7 +878,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
                   </div>
                 ))
               ) : (
-                <p className="text-xs text-[#786E62]">No Ask topics recorded yet.</p>
+                <p className="text-xs text-[#5C5348]">No Ask topics recorded yet.</p>
               )}
             </div>
 
@@ -891,14 +891,14 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
                       <span className="text-[#3F3932]">
                         {idx + 1}. {q.question}
                       </span>
-                      <span className="tabular-nums font-semibold text-[#8A5F24] shrink-0">
+                      <span className="tabular-nums font-semibold text-[#7A5119] shrink-0">
                         {q.count}×
                       </span>
                     </li>
                   ))}
                 </ol>
               ) : (
-                <p className="text-xs text-[#786E62]">No questions yet in this slice.</p>
+                <p className="text-xs text-[#5C5348]">No questions yet in this slice.</p>
               )}
             </div>
 
@@ -927,7 +927,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
           {data.phase2Metrics && (
             <section className="bg-white border border-[#E5DCCB] rounded-2xl p-5 space-y-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                   Push Reminders &amp; Timing Track Record
                 </p>
                 <p className="text-xs text-[#6B6258] mt-0.5">
@@ -985,7 +985,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
           {/* 5. Trust & Decision Usefulness + 6. Quality & Safety + 7. Cost */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <section className="bg-white border border-[#E5DCCB] rounded-2xl p-5 space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                 5 · Trust &amp; Decision Usefulness (Exit Survey)
               </p>
               <div className="grid grid-cols-2 gap-2.5">
@@ -1018,7 +1018,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
             </section>
 
             <section className="bg-white border border-[#E5DCCB] rounded-2xl p-5 space-y-2.5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                 6 · Quality &amp; Safety
               </p>
               <div className="space-y-1.5 text-xs">
@@ -1092,7 +1092,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
             </section>
 
             <section className="bg-white border border-[#E5DCCB] rounded-2xl p-5 space-y-2.5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                 7 · AI Cost Economics
               </p>
               <div className="space-y-1.5 text-xs">
@@ -1134,7 +1134,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
           <section className="bg-white border border-[#E5DCCB] rounded-2xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                   8 · Anonymised Comments &amp; Theme Synthesis
                 </p>
                 <p className="text-xs text-[#6B6258] mt-0.5">
@@ -1146,7 +1146,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
                 type="button"
                 disabled={summarising}
                 onClick={() => void handleSummarise()}
-                className="px-4 py-2 rounded-xl bg-[#B47B34] hover:bg-[#9A6526] text-white text-xs font-semibold disabled:opacity-60"
+                className="px-4 py-2 rounded-xl bg-[#7A5119] hover:bg-[#5E3D12] text-white text-xs font-semibold disabled:opacity-60"
               >
                 {summarising ? 'Summarising via Gemini Flash-Lite…' : 'Summarise feedback'}
               </button>
@@ -1283,7 +1283,7 @@ const InsightsInner: React.FC<{user: User | null}> = ({user}) => {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                     Pricing test · Simulated placements (no real charge)
                   </p>
                   <p className="text-xs text-[#6B6258] mt-0.5">

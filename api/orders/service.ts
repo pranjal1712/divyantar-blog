@@ -182,6 +182,11 @@ export async function createFreeEntitlement(
   return {order, entitlement, persistedToFirestore};
 }
 
+export function invalidateUserEntitlementCache(uid: string): void {
+  entitlementsMemoryStore.delete(uid);
+  entitlementFetchedAt.delete(uid);
+}
+
 export async function getUserEntitlement(uid: string): Promise<EntitlementRecord | null> {
   const fetchedAt = entitlementFetchedAt.get(uid) ?? 0;
   const cached = entitlementsMemoryStore.get(uid);
@@ -235,6 +240,87 @@ export async function listAllOrders(): Promise<OrderRecord[]> {
 export async function listUserOrders(uid: string): Promise<OrderRecord[]> {
   const all = await listAllOrders();
   return all.filter((ord) => ord.uid === uid);
+}
+
+export async function deleteUserEntitlementOnly(uid: string): Promise<number> {
+  const hadMem = entitlementsMemoryStore.delete(uid);
+  entitlementFetchedAt.delete(uid);
+  const db = getAdminDb();
+  const ref = db.collection('entitlements').doc(uid);
+  const snap = await ref.get();
+  if (snap.exists) {
+    await ref.delete();
+    return 1;
+  }
+  return hadMem ? 1 : 0;
+}
+
+function buildAnonymisedOrderDoc(
+  raw: Record<string, unknown>,
+  erasedUid: string,
+  nowIso: string
+): Record<string, unknown> {
+  const kept: Record<string, unknown> = {
+    id: raw.id,
+    uid: erasedUid,
+    product: raw.product,
+    amount: raw.amount,
+    currency: typeof raw.currency === 'string' && raw.currency.trim() ? raw.currency : 'INR',
+    mode: raw.mode,
+    status: raw.status,
+    createdAt: raw.createdAt ?? nowIso,
+    anonymisedAt: nowIso,
+    erased: true,
+  };
+  for (const key of [
+    'razorpayOrderId',
+    'razorpayPaymentId',
+    'razorpayRefundId',
+    'updatedAt',
+    'paidAt',
+    'refundedAt',
+  ] as const) {
+    if (raw[key] !== undefined && raw[key] !== null) {
+      kept[key] = raw[key];
+    }
+  }
+  return kept;
+}
+
+export async function anonymiseUserOrders(
+  uid: string,
+  erasedUid: string,
+  nowIso: string = new Date().toISOString()
+): Promise<number> {
+  ordersListFetchedAt = 0;
+  let count = 0;
+  const seenIds = new Set<string>();
+
+  const db = getAdminDb();
+  const ordersSnap = await db.collection('orders').where('uid', '==', uid).get();
+  for (const docSnap of ordersSnap.docs) {
+    const raw = (docSnap.data() ?? {}) as Record<string, unknown>;
+    const id = typeof raw.id === 'string' && raw.id ? raw.id : docSnap.id;
+    const cleaned = buildAnonymisedOrderDoc({...raw, id}, erasedUid, nowIso);
+    await docSnap.ref.set(cleaned, {merge: false});
+    ordersMemoryStore.set(id, cleaned as unknown as OrderRecord);
+    seenIds.add(id);
+    count += 1;
+  }
+
+  for (const [id, ord] of ordersMemoryStore.entries()) {
+    if (ord.uid === uid && !seenIds.has(id)) {
+      const cleaned = buildAnonymisedOrderDoc(
+        ord as unknown as Record<string, unknown>,
+        erasedUid,
+        nowIso
+      );
+      ordersMemoryStore.set(id, cleaned as unknown as OrderRecord);
+      count += 1;
+    }
+  }
+
+  return count;
 }
 
 export async function deleteUserOrdersAndEntitlements(uid: string): Promise<void> {

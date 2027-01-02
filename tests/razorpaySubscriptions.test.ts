@@ -880,9 +880,13 @@ describe('Razorpay Subscriptions (Plus ₹299/mo, Family ₹599/mo, +₹99/mo ex
       path.join(ROOT, 'src/components/overlays/PlansOverlay.tsx'),
       'utf8'
     );
-    expect(plansSrc).toContain('Welcome to Plus');
-    expect(plansSrc).toContain('Welcome to Family');
-    expect(plansSrc).toContain('Add family member');
+    const i18nSrc = fs.readFileSync(path.join(ROOT, 'src/lib/i18n.ts'), 'utf8');
+    expect(plansSrc).toContain('copy.plansWelcomePlusTopbar');
+    expect(plansSrc).toContain('copy.plansWelcomeFamilyTopbar');
+    expect(plansSrc).toContain('copy.plansWelcomeAddFamilyBtn');
+    expect(i18nSrc).toContain('Welcome to Plus');
+    expect(i18nSrc).toContain('Welcome to Family');
+    expect(i18nSrc).toContain('Add family member');
 
     // You tab (ServicesTab) renders cleanly and contains subscription management + cancel dialog + pending banner
     const youHtml = renderToStaticMarkup(
@@ -931,8 +935,11 @@ describe('Razorpay Subscriptions (Plus ₹299/mo, Family ₹599/mo, +₹99/mo ex
       path.join(ROOT, 'src/components/overlays/PlansOverlay.tsx'),
       'utf8'
     );
-    expect(plansSrc).toContain('12 monthly questions on your birth chart');
+    const i18nSrc = fs.readFileSync(path.join(ROOT, 'src/lib/i18n.ts'), 'utf8');
+    expect(plansSrc).toContain('copy.plansWelcomePlusBullets');
+    expect(i18nSrc).toContain('12 monthly questions on your birth chart');
     expect(plansSrc).not.toContain('30 monthly questions');
+    expect(i18nSrc).not.toContain('30 monthly questions');
 
     const youSrc = fs.readFileSync(path.join(ROOT, 'src/components/tabs/ServicesTab.tsx'), 'utf8');
     expect(youSrc).toContain('12–40 monthly questions');

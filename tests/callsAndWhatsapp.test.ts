@@ -6,11 +6,13 @@ import {
   completeCallRequest,
   createCallRequest,
   filterCallRequestsByPreset,
+  GuideCallPaymentRequiredError,
   isValidHttpsMeetLink,
   markCallConfirming,
   resetCallsMemoryForTest,
   scheduleCallRequest,
 } from '../api/calls/service';
+import {getAdminDb, resetIsolatedTestDbForTest} from '../api/firebaseAdmin';
 import {resetOrdersMemoryForTest} from '../api/orders/service';
 import {
   getPushClientConfig,
@@ -41,8 +43,24 @@ import {
   isSafeHttpsUrl,
 } from '../src/lib/ics';
 
-describe('Guide Call status transitions & free request-based service (Phase 1c)', () => {
+async function seedPaidCallEntitlement(uid: string, orderId: string): Promise<void> {
+  const db = getAdminDb();
+  await db.collection('entitlements').doc(uid).set({
+    uid,
+    clarityPackUnlocked: true,
+    guideCallIncluded: true,
+    product: 'clarity_pack_call',
+    mode: 'LIVE',
+    activeOrderId: orderId,
+    unlockedAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+  });
+}
+
+describe('Guide Call status transitions & paid/entitled call booking', () => {
   beforeEach(() => {
+    process.env.DIVTARA_TEST_DB = 'memory';
+    resetIsolatedTestDbForTest();
     resetCallsMemoryForTest();
     resetWaQueueMemoryForTest();
     resetOrdersMemoryForTest();
@@ -73,23 +91,32 @@ describe('Guide Call status transitions & free request-based service (Phase 1c)'
     );
   });
 
-  it('allows any signed-in user to request a guide call for free without prior payment', async () => {
-    const res = await createCallRequest({
-      uid: 'user_free_call_1',
-      userName: 'Meera',
-      userPhone: '+919999999999',
-      windows: [
-        {date: '2026-12-01', slot: 'Morning'},
-        {date: '2026-12-02', slot: 'Evening'},
-      ],
-      language: 'English',
-      question: 'Should I take the transfer?',
-    });
-    expect(res.callRequest.status).toBe('requested');
-    expect(res.callRequest.uid).toBe('user_free_call_1');
+  it('rejects unpaid users trying to request a guide call without payment or entitlement', async () => {
+    await expect(
+      createCallRequest({
+        uid: 'user_free_call_1',
+        userName: 'Meera',
+        userPhone: '+919999999999',
+        windows: [
+          {date: '2026-12-01', slot: 'Morning'},
+          {date: '2026-12-02', slot: 'Evening'},
+        ],
+        language: 'English',
+        question: 'Should I take the transfer?',
+        birthDetails: {
+          name: 'Meera',
+          dob: '1994-05-12',
+          tob: '07:15',
+          timeUnknown: false,
+          pob: 'Pune, Maharashtra',
+          gender: 'female',
+        },
+      })
+    ).rejects.toBeInstanceOf(GuideCallPaymentRequiredError);
   });
 
   it('runs requested -> confirming -> scheduled -> completed and never enqueues WhatsApp messages (Push-only)', async () => {
+    await seedPaidCallEntitlement('user_call_1', 'ord_call_lifecycle_1');
     const created = await createCallRequest({
       uid: 'user_call_1',
       packId: 'pack_abc123',
@@ -101,6 +128,14 @@ describe('Guide Call status transitions & free request-based service (Phase 1c)'
       ],
       language: 'Hinglish',
       question: 'Should I ask for a role change before March?',
+      birthDetails: {
+        name: 'Ananya',
+        dob: '1995-03-22',
+        tob: '11:20',
+        timeUnknown: false,
+        pob: 'Mumbai, Maharashtra',
+        gender: 'female',
+      },
     });
     expect(created.callRequest.status).toBe('requested');
 
@@ -143,6 +178,7 @@ describe('Guide Call status transitions & free request-based service (Phase 1c)'
   });
 
   it('filters calls accurately for needs_scheduling, today, and upcoming in IST', async () => {
+    await seedPaidCallEntitlement('user_filter_1', 'ord_filter_1');
     const req1 = await createCallRequest({
       uid: 'user_filter_1',
       userName: 'Rohan',
@@ -153,10 +189,18 @@ describe('Guide Call status transitions & free request-based service (Phase 1c)'
       ],
       language: 'English',
       question: 'Clarifying next role.',
+      birthDetails: {
+        name: 'Rohan',
+        dob: '1992-09-10',
+        tob: '08:00',
+        timeUnknown: false,
+        pob: 'Delhi',
+      },
     });
 
+    await seedPaidCallEntitlement('user_filter_2', 'ord_filter_2');
     const req2 = await createCallRequest({
-      uid: 'user_filter_1',
+      uid: 'user_filter_2',
       userName: 'Rohan',
       userPhone: '+919999999999',
       windows: [
@@ -165,6 +209,13 @@ describe('Guide Call status transitions & free request-based service (Phase 1c)'
       ],
       language: 'English',
       question: 'Follow up.',
+      birthDetails: {
+        name: 'Rohan',
+        dob: '1992-09-10',
+        tob: '',
+        timeUnknown: true,
+        pob: 'Delhi',
+      },
     });
 
     const now = new Date('2026-12-10T06:00:00.000Z'); // 11:30 AM IST on Dec 10

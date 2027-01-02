@@ -25,12 +25,54 @@ export type CallListFilter =
   | 'cancelled'
   | 'all';
 
+export type CallPaymentStatus = 'paid' | 'entitlement' | 'unpaid';
+
+export type CallBirthGender = 'female' | 'male' | 'non_binary' | 'prefer_not_to_say' | '';
+
+export interface CallBirthDetails {
+  name: string;
+  dob: string; // YYYY-MM-DD
+  tob: string; // HH:mm or '' when timeUnknown is true
+  timeUnknown: boolean;
+  pob: string;
+  gender?: CallBirthGender;
+}
+
+export interface CallBookingDraft {
+  windows: CallTimeWindow[];
+  language: CallLanguage;
+  question: string;
+  topic?: string | null;
+  birthDetails: CallBirthDetails;
+  userName?: string;
+  packId?: string | null;
+}
+
+export interface CallUnpaidOverrideRecord {
+  actorUid: string;
+  actorEmail: string;
+  reason: string;
+  overriddenAt: string;
+}
+
+export interface CallBookingEligibilityResponse {
+  available: boolean;
+  productId: 'session_astrologer';
+  priceInr: number | null;
+  durationMinutes: number;
+  hasUnusedEntitlement: boolean;
+  entitlementProduct: string | null;
+  unlinkedPaidPurchaseId: string | null;
+}
+
 export interface CallRequestRecord {
   id: string;
   uid: string;
   packId: string | null;
   userName: string;
   userPhone: string;
+  birthDetails?: CallBirthDetails | null;
+  topic?: string | null;
   windows: CallTimeWindow[];
   language: CallLanguage;
   question: string;
@@ -41,6 +83,14 @@ export interface CallRequestRecord {
   nextStep: string | null;
   cancelReason: string | null;
   whatsappHandoffShown?: boolean;
+  paymentStatus?: CallPaymentStatus;
+  paymentOrderId?: string | null;
+  paymentId?: string | null;
+  purchaseId?: string | null;
+  paymentAmountInr?: number | null;
+  paymentProductKey?: string | null;
+  entitlementId?: string | null;
+  unpaidOverride?: CallUnpaidOverrideRecord | null;
   createdAt: string;
   updatedAt: string;
 }

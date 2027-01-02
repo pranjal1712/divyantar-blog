@@ -10,6 +10,10 @@ import {
   submitFreeFollowUp,
 } from '../api/ask/service.ts';
 import {
+  resetLaunchFlagOverridesForTest,
+  setLaunchFlagOverridesForTest,
+} from '../api/config/launchDefaults.ts';
+import {
   changeUserPhoneAdmin,
   MAX_BIRTH_CORRECTIONS_PER_MONTH,
   resetOnboardingMemoryForTest,
@@ -248,26 +252,41 @@ describe('Divyantar v2 Build A — Onboarding, Edit Profile, Elaborate Answers, 
     });
     expect(nonBirthEdit.ok).toBe(true);
 
-    // Phone change via OTP 123456
-    const badOtp = await changeUserPhoneAdmin({
-      uid,
-      phone: '9899988877',
-      code: '000000',
-      defaultDialCode: '+91',
-      now: fixedNow,
-    });
-    expect(badOtp.ok).toBe(false);
-
-    const goodOtp = await changeUserPhoneAdmin({
+    // In live SMS mode, static 123456 phone change is blocked for real users
+    const blockedInLiveSms = await changeUserPhoneAdmin({
       uid,
       phone: '9899988877',
       code: '123456',
       defaultDialCode: '+91',
       now: fixedNow,
     });
-    expect(goodOtp.ok).toBe(true);
-    if (goodOtp.ok) {
-      expect(goodOtp.phone).toBe('+919899988877');
+    expect(blockedInLiveSms.ok).toBe(false);
+
+    // Phone change via OTP 123456 works only when AUTH_MODE is fixed_code
+    setLaunchFlagOverridesForTest({AUTH_MODE: 'fixed_code'});
+    try {
+      const badOtp = await changeUserPhoneAdmin({
+        uid,
+        phone: '9899988877',
+        code: '000000',
+        defaultDialCode: '+91',
+        now: fixedNow,
+      });
+      expect(badOtp.ok).toBe(false);
+
+      const goodOtp = await changeUserPhoneAdmin({
+        uid,
+        phone: '9899988877',
+        code: '123456',
+        defaultDialCode: '+91',
+        now: fixedNow,
+      });
+      expect(goodOtp.ok).toBe(true);
+      if (goodOtp.ok) {
+        expect(goodOtp.phone).toBe('+919899988877');
+      }
+    } finally {
+      resetLaunchFlagOverridesForTest();
     }
 
     // Language persistence save

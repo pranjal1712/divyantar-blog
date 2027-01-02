@@ -417,7 +417,7 @@ describe('Committed launchDefaults.ts & minimal-secrets configuration', () => {
       path.join(ROOT, 'src/components/overlays/PlansOverlay.tsx'),
       'utf8'
     );
-    expect(plansOverlaySrc).toContain("useState<'beta' | 'live'>('live')");
+    expect(plansOverlaySrc).toContain('BILLING_CATALOG_ITEMS');
     expect(plansOverlaySrc.toLowerCase()).not.toContain('free during beta');
 
     const storeSrc = fs.readFileSync(path.join(ROOT, 'src/store/useAppStore.tsx'), 'utf8');

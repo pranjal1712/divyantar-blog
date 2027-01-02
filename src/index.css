@@ -3809,24 +3809,26 @@ body {
   z-index: 45;
 }
 
-/* Headings in Noto Serif 400 with gold italic <em> accents */
-h1,
-h2,
-h3,
-.serif,
-.ns-heading {
-  font-family: var(--serif);
-  font-weight: 400;
-  color: #FBF5E6;
-}
+/* Headings in Noto Serif 400 with gold italic <em> accents (layered so Tailwind utilities always win on light surfaces) */
+@layer base {
+  h1,
+  h2,
+  h3,
+  .serif,
+  .ns-heading {
+    font-family: var(--serif);
+    font-weight: 400;
+    color: #FBF5E6;
+  }
 
-h1 em,
-h2 em,
-h3 em,
-.serif em,
-.ns-heading em {
-  font-style: italic;
-  color: #F2A93B;
+  h1 em,
+  h2 em,
+  h3 em,
+  .serif em,
+  .ns-heading em {
+    font-style: italic;
+    color: #F2A93B;
+  }
 }
 
 /* Uppercase gold letter-spaced labels (10.5px) */
@@ -3960,16 +3962,18 @@ h3 em,
   border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
-/* Inputs & selects inside glass cards */
-input,
-textarea,
-select {
-  color: #FBF5E6;
-}
+/* Inputs & selects inside glass cards (base layer so console & utility classes override cleanly) */
+@layer base {
+  input,
+  textarea,
+  select {
+    color: #FBF5E6;
+  }
 
-input::placeholder,
-textarea::placeholder {
-  color: rgba(185, 187, 221, 0.68);
+  input::placeholder,
+  textarea::placeholder {
+    color: rgba(185, 187, 221, 0.68);
+  }
 }
 
 .ns-input {
@@ -5361,6 +5365,160 @@ body,
   .dv-dasha-dates {
     grid-area: dates;
     align-self: center;
+  }
+}
+
+/* ============================================================================
+   Divyantar Ops Console — Independent Scroll, WCAG AA Contrast & Focus Rules
+   ============================================================================ */
+html.dv-console-page,
+body.dv-console-page,
+html.dv-console-page #root {
+  height: 100%;
+  min-height: 100dvh;
+  overflow: hidden;
+  background-color: #FAF6F0;
+  color: #1B1917;
+}
+
+@layer base {
+  .dv-console-root {
+    color: #1B1917;
+    background-color: #FAF6F0;
+  }
+
+  .dv-console-root h1,
+  .dv-console-root h2,
+  .dv-console-root h3,
+  .dv-console-root h4 {
+    color: #1B1917;
+    font-family: 'Plus Jakarta Sans', 'DM Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  .dv-console-root header.text-white :is(h1, h2, h3, h4) {
+    color: #FFFFFF;
+  }
+
+  .dv-console-root :where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"]),
+    textarea,
+    select,
+    [contenteditable="true"]
+  ) {
+    background-color: #FFFFFF;
+    border-color: #CFC4B2;
+  }
+
+  .dv-console-root :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #7A5119;
+    outline-offset: 2px;
+  }
+
+  .dv-console-dark :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #F2A93B;
+    outline-offset: 2px;
+  }
+}
+
+/* Unified Console Form Controls — Light Surfaces (WCAG AAA ink >= 16:1, AA+ placeholders >= 6.7:1) */
+.dv-console-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"]),
+.dv-console-root textarea,
+.dv-console-root select,
+.dv-console-root [contenteditable="true"] {
+  color: #1B1917;
+  caret-color: #1B1917;
+  -webkit-text-fill-color: #1B1917;
+}
+
+.dv-console-root input::placeholder,
+.dv-console-root textarea::placeholder {
+  color: #5E564C;
+  -webkit-text-fill-color: #5E564C;
+  opacity: 1;
+}
+
+.dv-console-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"]):disabled,
+.dv-console-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"])[readonly],
+.dv-console-root textarea:disabled,
+.dv-console-root textarea[readonly],
+.dv-console-root select:disabled {
+  background-color: #EFECE6;
+  color: #4A433B;
+  -webkit-text-fill-color: #4A433B;
+  border-color: #CFC4B2;
+  opacity: 1;
+}
+
+.dv-console-root input:-webkit-autofill,
+.dv-console-root textarea:-webkit-autofill,
+.dv-console-root select:-webkit-autofill {
+  -webkit-text-fill-color: #1B1917;
+  caret-color: #1B1917;
+  box-shadow: 0 0 0 1000px #FFFFFF inset;
+}
+
+.dv-console-root select option,
+.dv-console-root select optgroup {
+  background-color: #FFFFFF;
+  color: #1B1917;
+}
+
+/* Unified Console Form Controls — Dark Navy Data Console & Modals (ink 17:1, placeholders 8.2:1) */
+.dv-console-dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"]),
+.dv-console-dark textarea,
+.dv-console-dark select,
+.dv-console-dark [contenteditable="true"] {
+  color: #FBF5E6;
+  caret-color: #FBF5E6;
+  -webkit-text-fill-color: #FBF5E6;
+}
+
+.dv-console-dark input::placeholder,
+.dv-console-dark textarea::placeholder {
+  color: #A6ABD4;
+  -webkit-text-fill-color: #A6ABD4;
+  opacity: 1;
+}
+
+.dv-console-dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"]):disabled,
+.dv-console-dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"])[readonly],
+.dv-console-dark textarea:disabled,
+.dv-console-dark textarea[readonly],
+.dv-console-dark select:disabled {
+  background-color: #1D2152;
+  color: #D4D7F0;
+  -webkit-text-fill-color: #D4D7F0;
+  border-color: rgba(255, 255, 255, 0.22);
+  opacity: 1;
+}
+
+.dv-console-dark input:-webkit-autofill,
+.dv-console-dark textarea:-webkit-autofill,
+.dv-console-dark select:-webkit-autofill {
+  -webkit-text-fill-color: #FBF5E6;
+  caret-color: #FBF5E6;
+  box-shadow: 0 0 0 1000px #0E1030 inset;
+}
+
+.dv-console-dark select option,
+.dv-console-dark select optgroup {
+  background-color: #161942;
+  color: #FBF5E6;
+}
+
+.dv-console-scroll {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-console-root *,
+  .dv-console-root *::before,
+  .dv-console-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

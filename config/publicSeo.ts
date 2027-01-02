@@ -99,7 +99,7 @@ const CORE_SEO_BY_PATH: Record<(typeof CORE_PUBLIC_SITE_ROUTES)[number], PublicP
     path: '/about',
     title: 'About Divyantar: Clear, Practical Vedic Astrology',
     description:
-      'Divyantar turns your Vedic birth chart into clear timing and practical steps for career, money and relationships. No fear, no remedy upsell.',
+      'Divyantar turns your Vedic birth chart into clear timing and practical steps for career, money and relationships. No scare stories. No gemstones to buy.',
     ogType: 'website',
     lang: 'en',
     priority: '0.8',
@@ -130,7 +130,7 @@ const CORE_SEO_BY_PATH: Record<(typeof CORE_PUBLIC_SITE_ROUTES)[number], PublicP
   },
   '/rashi': {
     path: '/rashi',
-    title: '12 Vedic Rashis (Zodiac Signs) Guide — Divyantar',
+    title: '12 Vedic Rashis (Zodiac Signs) Guide | Divyantar',
     description:
       'Browse all 12 Vedic Rashis from Mesh to Meena with ruling planets, core traits, and career or marriage timing. Pick your sign or ask free.',
     ogType: 'website',
@@ -141,9 +141,9 @@ const CORE_SEO_BY_PATH: Record<(typeof CORE_PUBLIC_SITE_ROUTES)[number], PublicP
   },
   '/guides': {
     path: '/guides',
-    title: 'Vedic Astrology Timing Guides — Divyantar',
+    title: 'Vedic Astrology Timing Guides | Divyantar',
     description:
-      'Explore Vedic astrology guides for career switches, marriage timing, business launches, and foreign travel in English and Hindi. Ask free.',
+      'Read Vedic timing guides for job switches, marriage, business launches, and moving abroad in English and Hindi. First question free.',
     ogType: 'website',
     lang: 'en',
     priority: '0.85',
@@ -152,9 +152,9 @@ const CORE_SEO_BY_PATH: Record<(typeof CORE_PUBLIC_SITE_ROUTES)[number], PublicP
   },
   '/terms': {
     path: '/terms',
-    title: 'Terms & Conditions — Divyantar',
+    title: 'Terms & Conditions | Divyantar',
     description:
-      'Review Divyantar Terms of Service covering guidance scope, 18+ eligibility, INR packs, and monthly renewals. Read before starting your chart.',
+      'Divyantar Terms of Service covering guidance scope, 18+ eligibility, INR packs, and monthly renewals. Read before starting your chart.',
     ogType: 'website',
     lang: 'en',
     priority: '0.4',
@@ -163,9 +163,9 @@ const CORE_SEO_BY_PATH: Record<(typeof CORE_PUBLIC_SITE_ROUTES)[number], PublicP
   },
   '/privacy': {
     path: '/privacy',
-    title: 'Privacy Policy & DPDP Notice — Divyantar',
+    title: 'Privacy Policy & DPDP Notice | Divyantar',
     description:
-      'Learn how Divyantar encrypts your birth chart data in India, masks analytics, and supports full export or deletion. Review your rights now.',
+      'How Divyantar encrypts your birth chart data in India, masks analytics, and supports full export or deletion. Read your rights here.',
     ogType: 'website',
     lang: 'en',
     priority: '0.4',
@@ -174,9 +174,9 @@ const CORE_SEO_BY_PATH: Record<(typeof CORE_PUBLIC_SITE_ROUTES)[number], PublicP
   },
   '/refund-policy': {
     path: '/refund-policy',
-    title: 'Refund & Cancellation Policy — Divyantar',
+    title: 'Refund & Cancellation Policy | Divyantar',
     description:
-      'Read Divyantar refund rules: automatic credit restore on failed answers, 2-day unused pack refunds, and anytime cancellation. Contact support.',
+      'Divyantar refund rules: automatic credit restore on failed answers, 2-day unused pack refunds, and anytime cancellation. Contact support.',
     ogType: 'website',
     lang: 'en',
     priority: '0.4',
@@ -185,9 +185,9 @@ const CORE_SEO_BY_PATH: Record<(typeof CORE_PUBLIC_SITE_ROUTES)[number], PublicP
   },
   '/contact': {
     path: '/contact',
-    title: 'Contact Divyantar Support — Help & Privacy',
+    title: 'Contact Divyantar Support | Help & Privacy',
     description:
-      'Message Divyantar support by email or WhatsApp for birth chart, account, billing, or DPDP privacy help. Reach out now for a 24-hour reply.',
+      'Message Divyantar support by email or WhatsApp for birth chart, account, billing, or DPDP privacy help. Expect a reply within 24 hours.',
     ogType: 'website',
     lang: 'en',
     priority: '0.6',
@@ -202,6 +202,7 @@ const CORE_SEO_BY_PATH: Record<(typeof CORE_PUBLIC_SITE_ROUTES)[number], PublicP
  */
 export interface ExtraPublicPage extends Omit<PublicPageSeo, 'path' | 'alternates'> {
   path: string;
+  /** Only set when both pages are indexed */
   alternates?: {en: string; hi: string};
   robots: 'index, follow' | 'noindex, follow';
   /** Site-relative 1200x630 JPEG */
@@ -213,7 +214,7 @@ export interface ExtraPublicPage extends Omit<PublicPageSeo, 'path' | 'alternate
 
 const HI_HOME_SEO: PublicPageSeo = {
   path: '/hi',
-  title: 'वैदिक जन्म कुंडली समय और स्पष्ट उत्तर — दिव्यांतर',
+  title: 'वैदिक जन्म कुंडली समय और स्पष्ट उत्तर | दिव्यांतर',
   description:
     'अपनी सटीक जन्म कुंडली से करियर, विवाह और व्यापार के अनुकूल महीने और व्यावहारिक कदम जानें। आज ही अपना पहला प्रश्न मुफ़्त पूछें।',
   ogType: 'website',
@@ -390,7 +391,7 @@ export function getNonPublicPageMeta(rawPath: string): {
   const normalized = normalizePublicPath(rawPath);
   if (isConsoleOrAdminRoute(normalized)) {
     return {
-      title: `Console — ${BRAND_NAME}`,
+      title: `Console | ${BRAND_NAME}`,
       description: 'Internal Divyantar operations console.',
       lang: 'en',
       isNotFound: false,
@@ -398,16 +399,16 @@ export function getNonPublicPageMeta(rawPath: string): {
   }
   if (isClientOnlyAppRoute(normalized)) {
     return {
-      title: `${BRAND_NAME} App — Your Vedic Timing Dashboard`,
+      title: `${BRAND_NAME} App | Your Vedic Timing Dashboard`,
       description: 'Sign in to view your birth chart, 15-day Disha guidance, and saved answers.',
       lang: 'en',
       isNotFound: false,
     };
   }
   return {
-    title: `Page Not Found — ${BRAND_NAME}`,
+    title: `Page Not Found | ${BRAND_NAME}`,
     description:
-      'The page you looked for could not be found on Divyantar. Explore Vedic timing guides or ask your first question free.',
+      'That page could not be found on Divyantar. Read a timing guide or ask your first question free.',
     lang: normalized.startsWith('/hi') ? 'hi' : 'en',
     isNotFound: true,
   };
@@ -800,7 +801,7 @@ export function buildAnalyticsHeadSnippet(
   }
   if (metaPixelId) {
     initLines.push(
-      `!function(f){if(f.fbq)return;var n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments);};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];}(window);window.fbq('init','${metaPixelId}');window.fbq('track','PageView');window.__dvMetaInitialPath=(location.pathname.replace(/\\/+$/,'')||'/');`
+      `!function(f){if(f.fbq)return;var n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments);};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];}(window);window.fbq('set','autoConfig',false,'${metaPixelId}');window.fbq('init','${metaPixelId}');window.fbq('track','PageView');window.__dvMetaInitialPath=(location.pathname.replace(/\\/+$/,'')||'/');`
     );
     loadLines.push(
       `var s4=d.createElement('script');s4.async=true;s4.src='https://connect.facebook.net/en_US/fbevents.js';h.appendChild(s4);`
@@ -818,14 +819,29 @@ export function buildAnalyticsHeadSnippet(
 
 export function buildAnalyticsNoScriptSnippet(
   rawPath: string,
-  opts?: {googleTagId?: string}
+  opts?: {googleTagId?: string; metaPixelId?: string}
 ): string {
   if (!shouldLoadAnalyticsOnPath(rawPath)) {
     return '';
   }
+  const tags: string[] = [];
   const gtmId = sanitizeTagId(opts?.googleTagId ?? getLaunchFlag('GOOGLE_TAG_ID'));
-  if (!gtmId) return '';
-  return `<noscript data-dv-analytics="gtm-noscript"><iframe src="https://www.googletagmanager.com/ns.html?id=${gtmId}" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>`;
+  if (gtmId) {
+    tags.push(
+      `<noscript data-dv-analytics="gtm-noscript"><iframe src="https://www.googletagmanager.com/ns.html?id=${gtmId}" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>`
+    );
+  }
+  const normalized = normalizePublicPath(rawPath);
+  const metaPixelId = sanitizeTagId(opts?.metaPixelId ?? getLaunchFlag('META_PIXEL_ID')).replace(
+    /[^0-9]/g,
+    ''
+  );
+  if (metaPixelId && isPublicSiteRoute(normalized)) {
+    tags.push(
+      `<noscript data-dv-analytics="meta-pixel-noscript"><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=${metaPixelId}&ev=PageView&noscript=1" /></noscript>`
+    );
+  }
+  return tags.join('\n    ');
 }
 
 export interface InjectSeoOptions {
@@ -858,7 +874,7 @@ export function injectSeoIntoHtml(
   const isPublic = Boolean(page) || isPublicSiteRoute(normalized);
   const cleanBase = normalizeCanonicalBaseUrl(baseUrl);
   const ogImageUrl = buildAbsoluteUrl(cleanBase, page?.image ?? OG_IMAGE_PATH);
-  const ogImageAlt = page?.imageAlt || `${BRAND_NAME} — Vedic birth chart timing`;
+  const ogImageAlt = page?.imageAlt || `${BRAND_NAME}: Vedic birth chart timing`;
 
   const seo = page ?? (isPublicSiteRoute(normalized) ? PUBLIC_SEO_BY_PATH[normalized] : null);
   const nonPublic = isPublic ? null : getNonPublicPageMeta(normalized);
@@ -941,9 +957,10 @@ export function injectSeoIntoHtml(
     }
   }
 
-  // Inject GTM <noscript> right after <body> (omitted on /console and /admin)
+  // Inject GTM + public Meta Pixel <noscript> right after <body> (omitted on /console and /admin)
   const analyticsNoScript = buildAnalyticsNoScriptSnippet(normalized, {
     googleTagId: options.googleTagId,
+    metaPixelId: options.metaPixelId,
   });
   if (analyticsNoScript) {
     out = out.replace(/<body([^>]*)>/i, `<body$1>\n    ${analyticsNoScript}`);
@@ -1005,7 +1022,7 @@ export function injectSeoIntoHtml(
     );
     extraHeadTags.push(`<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`);
 
-    if (seo.alternates && shouldIndexRashiAndHindi()) {
+    if (seo.alternates && ('robots' in seo || shouldIndexRashiAndHindi())) {
       const enUrl = buildAbsoluteUrl(cleanBase, seo.alternates.en);
       const hiUrl = buildAbsoluteUrl(cleanBase, seo.alternates.hi);
       extraHeadTags.push(`<link rel="alternate" hreflang="en" href="${escapeHtmlAttr(enUrl)}" />`);
@@ -1133,7 +1150,7 @@ export function buildLlmsTxt(baseUrl: string): string {
   return [
     `# ${BRAND_NAME}`,
     '',
-    `> ${BRAND_NAME} is a calm, data-based Vedic astrology timing platform built with a 3rd-generation Vedic astrologer lineage and professionals from ISB and IIT. It uses exact Lahiri sidereal birth charts, Vimshottari Dasha, and planetary transits to answer real-life questions on career, marriage, money, business, and foreign travel with practical next steps.`,
+    `> ${BRAND_NAME} is Vedic astrology that tells you when to act, and what to actually do. Our astrologer comes from three generations of astrologers, and the app is built by people from IIT and ISB. It uses exact Lahiri sidereal birth charts, Vimshottari Dasha, and planetary transits to answer real-life questions on career, marriage, money, business, and foreign travel.`,
     '',
     '## Core Pages',
     ...CORE_PUBLIC_SITE_ROUTES.map(formatItem),
@@ -1171,7 +1188,7 @@ export function buildSitemapXml(
         `    <changefreq>${seo.changefreq}</changefreq>`,
         `    <priority>${seo.priority}</priority>`,
       ];
-      if (seo.alternates && shouldIndexRashiAndHindi()) {
+      if (seo.alternates && ('robots' in seo || shouldIndexRashiAndHindi())) {
         const enLoc = escapeHtmlAttr(buildAbsoluteUrl(cleanBase, seo.alternates.en));
         const hiLoc = escapeHtmlAttr(buildAbsoluteUrl(cleanBase, seo.alternates.hi));
         lines.push(`    <xhtml:link rel="alternate" hreflang="en" href="${enLoc}" />`);

@@ -13,7 +13,7 @@ import {
 } from '../../lib/askProfileHelpers';
 import {stripDisplayPlaceholders} from '../../lib/confidence';
 import {filterAsksForProfile, getFirstName} from '../../lib/homeProfileHelpers';
-import {getUiStrings} from '../../lib/i18n';
+import {formatLocalizedMonth, getDayVerdictLabel, getUiStrings} from '../../lib/i18n';
 import {buildLoopDerivedPrompts} from '../../lib/loopPrompts';
 import {getPillarLabel} from '../../lib/pillars';
 import {
@@ -52,14 +52,14 @@ const LOADER_PHRASES: Record<'en' | 'hinglish' | 'hi', readonly string[]> = {
   en: [
     'Placing the Moon',
     'Reading your dasha',
-    "Checking Guru's transit",
+    "Checking Jupiter's transit",
     'Writing your answer',
   ],
   hinglish: [
-    'Placing the Moon',
-    'Reading your dasha',
-    "Checking Guru's transit",
-    'Writing your answer',
+    'Chandra ki sthiti dekh rahe hain',
+    'Aapki dasha padh rahe hain',
+    'Guru ka gochar dekh rahe hain',
+    'Aapka jawaab likh rahe hain',
   ],
   hi: [
     'चन्द्र की स्थिति देख रहे हैं',
@@ -154,7 +154,7 @@ function getStatusColorMeta(status: AskColorTimelineItemUi['status'], language: 
       border: 'rgba(79, 203, 138, 0.42)',
       paperText: '#0E5C38',
       paperBg: 'rgba(79, 203, 138, 0.16)',
-      label: language === 'hi' ? 'अच्छा समय' : language === 'en' ? 'Supportive' : 'Achha samay',
+      label: getDayVerdictLabel('good', language),
     };
   }
   if (status === 'careful') {
@@ -164,7 +164,7 @@ function getStatusColorMeta(status: AskColorTimelineItemUi['status'], language: 
       border: 'rgba(229, 72, 77, 0.42)',
       paperText: '#8E1D22',
       paperBg: 'rgba(229, 72, 77, 0.14)',
-      label: language === 'hi' ? 'संभल कर' : language === 'en' ? 'Careful' : 'Sambhal kar',
+      label: getDayVerdictLabel('careful', language),
     };
   }
   return {
@@ -173,7 +173,7 @@ function getStatusColorMeta(status: AskColorTimelineItemUi['status'], language: 
     border: 'rgba(240, 180, 76, 0.44)',
     paperText: '#7D4E09',
     paperBg: 'rgba(240, 180, 76, 0.2)',
-    label: language === 'hi' ? 'तैयारी' : language === 'en' ? 'Prepare' : 'Taiyaari',
+    label: getDayVerdictLabel('prepare', language),
   };
 }
 
@@ -306,7 +306,7 @@ const ChoiceBalanceScale: React.FC<{
   );
 };
 
-const AssistantMessageCard: React.FC<{
+export const AssistantMessageCard: React.FC<{
   record: AskRecord;
   language: 'en' | 'hinglish' | 'hi';
   ownerName?: string | null;
@@ -531,7 +531,11 @@ const AssistantMessageCard: React.FC<{
                   cursor: 'pointer',
                 }}
               >
-                {language === 'hi' ? 'प्रश्न दोबारा लिखें' : 'Rephrase'}
+                {language === 'hi'
+                  ? 'प्रश्न दोबारा लिखें'
+                  : language === 'hinglish'
+                    ? 'Sawaal dobara likhein'
+                    : 'Rephrase'}
               </button>
             )}
           </div>
@@ -541,9 +545,9 @@ const AssistantMessageCard: React.FC<{
   }
 
   const verdictChip = ans?.verdictChip;
-  const goodLbl = language === 'hi' ? 'अच्छा समय' : language === 'en' ? 'Supportive' : 'Achha samay';
-  const prepLbl = language === 'hi' ? 'तैयारी' : language === 'en' ? 'Prepare' : 'Taiyaari';
-  const careLbl = language === 'hi' ? 'संभल कर' : language === 'en' ? 'Careful' : 'Sambhal kar';
+  const goodLbl = getDayVerdictLabel('good', language);
+  const prepLbl = getDayVerdictLabel('prepare', language);
+  const careLbl = getDayVerdictLabel('careful', language);
   const verdictMeta: Record<string, {label: string; status: 'good' | 'prepare' | 'careful'}> = {
     go: {label: goodLbl, status: 'good'},
     wait: {label: careLbl, status: 'careful'},
@@ -567,10 +571,9 @@ const AssistantMessageCard: React.FC<{
     if (!trimmed) return '';
     const iso = trimmed.match(/^(\d{4})-(\d{2})(?:-\d{2})?$/);
     if (!iso) return trimmed;
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const mIdx = Number(iso[2]) - 1;
     if (mIdx < 0 || mIdx > 11) return trimmed;
-    return `${months[mIdx]} ${iso[1]}`;
+    return `${formatLocalizedMonth(mIdx, language, 'short')} ${iso[1]}`;
   };
   const chartStripSummary = ans?.chartStripSummary?.trim() || '';
   const kundliAadhar = ans?.kundliAadhar ?? null;
@@ -2378,6 +2381,68 @@ const AssistantMessageCard: React.FC<{
           </div>
         )}
       </div>
+
+      {/* Natural post-answer astrologer session offer */}
+      <div
+        className="ns-glass"
+        data-testid="ask-astrologer-call-offer"
+        style={{
+          padding: '12px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{display: 'grid', gap: '2px', minWidth: 0, flex: '1 1 180px'}}>
+          <span
+            style={{
+              fontSize: '13px',
+              fontWeight: 600,
+              color: 'var(--ns-ivory)',
+              lineHeight: 1.35,
+            }}
+          >
+            {language === 'hi'
+              ? 'क्या आप किसी ज्योतिषी से इस पर विस्तार से बात करना चाहते हैं?'
+              : language === 'hinglish'
+                ? 'Kya aap kisi astrologer se is par baat karna chahte hain?'
+                : 'Want to talk it through with an astrologer?'}
+          </span>
+          <span style={{fontSize: '12px', color: 'var(--ns-muted)', lineHeight: 1.35}}>
+            {language === 'hi'
+              ? 'आपकी कुंडली पर 30 मिनट की सीधी बातचीत (₹1,000)'
+              : language === 'hinglish'
+                ? 'Aapki kundli par 30 minute ka 1-on-1 session (INR 1,000)'
+                : '30-minute one-on-one session on your chart (INR 1,000)'}
+          </span>
+        </div>
+        <button
+          type="button"
+          data-testid="ask-astrologer-call-offer-btn"
+          onClick={onBookGuide}
+          style={{
+            flexShrink: 0,
+            minHeight: '38px',
+            padding: '7px 14px',
+            borderRadius: '10px',
+            border: '1px solid rgba(242, 169, 59, 0.48)',
+            background: 'rgba(242, 169, 59, 0.14)',
+            color: 'var(--ns-gold)',
+            fontSize: '12.5px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {language === 'hi'
+            ? 'सत्र बुक करें'
+            : language === 'hinglish'
+              ? 'Session book karein'
+              : 'Book session'}
+        </button>
+      </div>
     </div>
   );
 };
@@ -2517,7 +2582,7 @@ export const AskTab: React.FC = () => {
       return [
         'Hum dono ke beech sabse badi strength aur dhyan rakhne ki baat kya hai?',
         'Agle kuch mahinon mein hum dono ke liye big decision ka achha samay kab hai?',
-        'Rishte mein samajh aur clarity aur strong kaise karein?',
+        'Rishte mein samajh aur taalmel aur strong kaise karein?',
       ];
     }
 

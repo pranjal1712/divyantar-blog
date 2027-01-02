@@ -3,11 +3,36 @@ import {sanitizeEnvSecret} from '../config/launchFlags.ts';
 
 export type MetaCapiEventName = 'Purchase' | 'Subscribe';
 
+export const META_CAPI_ALLOWED_CUSTOM_DATA_KEYS = [
+  'value',
+  'currency',
+  'content_name',
+  'content_type',
+  'event_id',
+  'num_items',
+] as const;
+
+export const META_CAPI_ALLOWED_EVENT_KEYS = [
+  'event_name',
+  'event_time',
+  'event_id',
+  'action_source',
+  'event_source_url',
+  'user_data',
+  'custom_data',
+] as const;
+
+export const META_CAPI_ALLOWED_USER_DATA_KEYS = ['client_user_agent'] as const;
+
+export type MetaCapiContentType = 'product' | 'service' | 'subscription';
+
 export interface MetaCapiConversionInput {
   eventName: MetaCapiEventName;
   eventId: string;
   valueInr: number;
   contentName: string;
+  contentType?: MetaCapiContentType;
+  numItems?: number;
   eventSourceUrl?: string | null;
   clientUserAgent?: string | null;
   eventTimeSec?: number;
@@ -24,6 +49,7 @@ export interface MetaCapiSendResult {
 
 const SAFE_CONTENT_NAME_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 const SAFE_EVENT_ID_RE = /^[a-zA-Z0-9._:-]{1,100}$/;
+const ALLOWED_CONTENT_TYPES = new Set<MetaCapiContentType>(['product', 'service', 'subscription']);
 
 let customMetaCapiFetchForTest: typeof fetch | null = null;
 
@@ -36,9 +62,13 @@ function sanitizeEventId(raw: string): string {
   return SAFE_EVENT_ID_RE.test(clean) ? clean : `ev_${Date.now()}`;
 }
 
+/**
+ * Returns the exact sanitized Razorpay payment ID for Purchase event deduplication
+ * between browser Meta Pixel (`fbq`) and server-side Conversions API (`CAPI`).
+ */
 export function buildMetaPurchaseEventId(paymentId: string): string {
-  const clean = paymentId.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 72);
-  return sanitizeEventId(`purchase_${clean || Date.now()}`);
+  const clean = paymentId.trim().replace(/[^a-zA-Z0-9._:-]/g, '').slice(0, 100);
+  return sanitizeEventId(clean || `pay_${Date.now()}`);
 }
 
 export function buildMetaSubscribeEventId(
@@ -83,8 +113,8 @@ function sanitizeEventSourceUrl(raw?: string | null): string {
  * Strict privacy & safety guarantees:
  * - Skips cleanly with zero network calls when `META_PIXEL_ID` or `META_CAPI_TOKEN` is empty.
  * - Uses the exact same `event_id` returned to the client for browser Pixel deduplication.
- * - NEVER sends names, phone numbers, emails, birth details, question text, health/emotional
- *   content, or UTM/fbclid parameters to Meta.
+ * - NEVER sends names, phone numbers, emails, birth details, question/answer text,
+ *   health/emotional content, or UTM/fbclid parameters to Meta (no em/ph advanced matching).
  * - Uses Authorization Bearer header so the secret token never appears in URLs or logs.
  */
 export async function sendMetaCapiConversionEvent(
@@ -119,6 +149,23 @@ export async function sendMetaCapiConversionEvent(
       ? input.clientUserAgent.trim().slice(0, 240)
       : undefined;
 
+  const customData: Record<string, string | number> = {
+    currency: 'INR',
+    value: safeValue,
+    content_name: safeContentName,
+  };
+  if (input.contentType && ALLOWED_CONTENT_TYPES.has(input.contentType)) {
+    customData.content_type = input.contentType;
+  }
+  if (
+    typeof input.numItems === 'number' &&
+    Number.isInteger(input.numItems) &&
+    input.numItems > 0 &&
+    input.numItems <= 100
+  ) {
+    customData.num_items = input.numItems;
+  }
+
   const payload = {
     data: [
       {
@@ -128,11 +175,7 @@ export async function sendMetaCapiConversionEvent(
         action_source: 'website',
         event_source_url: sanitizeEventSourceUrl(input.eventSourceUrl),
         user_data: cleanUa ? {client_user_agent: cleanUa} : {},
-        custom_data: {
-          currency: 'INR',
-          value: safeValue,
-          content_name: safeContentName,
-        },
+        custom_data: customData,
       },
     ],
   };

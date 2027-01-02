@@ -21,6 +21,8 @@ import {
 } from '../api/console/insights.ts';
 import {getContentBundle} from '../api/content/store.ts';
 import {resetDishaMemoryForTest} from '../api/disha/service.ts';
+import {getAdminDb} from '../api/firebaseAdmin.ts';
+import {invalidateUserEntitlementCache} from '../api/orders/service.ts';
 import type {JsonModelCaller} from '../api/guidance/guideVoice.ts';
 import {
   deleteUserCompassData,
@@ -433,6 +435,17 @@ describe('Phase 2: 90-din ki Disha, Weekly Check-in Loop & Push-Only Reminders',
     });
 
     // Create a scheduled guide call too (so 4 candidate notifications exist on Sunday!)
+    await getAdminDb().collection('entitlements').doc(uid).set({
+      uid,
+      clarityPackUnlocked: true,
+      guideCallIncluded: true,
+      product: 'clarity_pack_call',
+      mode: 'LIVE',
+      activeOrderId: 'ord_disha_p2',
+      unlockedAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    });
+    invalidateUserEntitlementCache(uid);
     const {callRequest} = await createCallRequest({
       uid,
       userName: 'Asha',
@@ -443,6 +456,13 @@ describe('Phase 2: 90-din ki Disha, Weekly Check-in Loop & Push-Only Reminders',
       ],
       language: 'English',
       question: 'Role switch check before Q1 appraisal',
+      birthDetails: {
+        name: 'Asha',
+        dob: '1993-04-19',
+        tob: '07:45',
+        timeUnknown: false,
+        pob: 'Pune, Maharashtra',
+      },
     });
     await scheduleCallRequest(callRequest.id, {
       scheduledAt: '2026-11-16T10:30:00+05:30',

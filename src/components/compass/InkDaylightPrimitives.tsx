@@ -970,7 +970,7 @@ export const CompassShareCard: React.FC<CompassShareCardProps> = ({
         }}
       >
         <span className="tnum" style={{fontSize: '11.5px', color: 'var(--mut)'}}>
-          {windowNote || 'Apni Disha · Timing & practical clarity'}
+          {windowNote || 'Apni Disha · Timing and practical next steps'}
         </span>
         <button
           type="button"
@@ -1391,7 +1391,7 @@ const TOUR_CARDS: readonly {step: string; title: string; body: string}[] = [
   {
     step: '1 of 3',
     title: 'Welcome to Apni Disha',
-    body: 'See your upcoming timing windows with clear dates, a simple confidence note, and one practical next step — written in everyday language.',
+    body: 'See your upcoming timing windows with clear dates, a simple confidence note, and one practical next step in everyday language.',
   },
   {
     step: '2 of 3',

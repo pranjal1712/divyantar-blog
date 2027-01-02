@@ -31,9 +31,11 @@ import {
   resetDailyMemoryForTest,
   saveDailyMood,
 } from '../api/daily/service.ts';
+import {getAdminDb} from '../api/firebaseAdmin.ts';
 import {
   createFreeEntitlement,
   getUserEntitlement,
+  invalidateUserEntitlementCache,
   listUserOrders,
   resetOrdersMemoryForTest,
 } from '../api/orders/service.ts';
@@ -130,6 +132,15 @@ async function seedFullUserData(uid: string, name: string, phone: string) {
   });
 
   await createFreeEntitlement(uid, 'clarity_pack_call');
+  await getAdminDb().collection('entitlements').doc(uid).set(
+    {
+      mode: 'LIVE',
+      guideCallIncluded: true,
+      guideCallConsumed: false,
+    },
+    {merge: true}
+  );
+  invalidateUserEntitlementCache(uid);
 
   const {pack} = await generateClarityPack(
     {
@@ -210,6 +221,13 @@ async function seedFullUserData(uid: string, name: string, phone: string) {
     ],
     language: 'English',
     question: 'Should I pace my role switch over the next quarter?',
+    birthDetails: {
+      name,
+      dob: '1992-07-18',
+      tob: '08:45',
+      timeUnknown: false,
+      pob: 'Mumbai, Maharashtra',
+    },
   });
 
   await openOrGenerateDailyNote(

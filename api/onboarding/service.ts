@@ -13,6 +13,10 @@ import type {
 } from '../../src/types/divtara.ts';
 import {buildChartInBrief} from '../../src/lib/chartInBrief.ts';
 import {computeProfileCompleteness, normalizePhoneNumber} from '../../src/lib/validation.ts';
+import type {SourceAttributionInput} from '../../config/sourceAttribution.ts';
+import {buildUserAttributionWriteFields} from '../auth/attributionServer.ts';
+import {getAuthMode} from '../auth/fixedCode.ts';
+import {getTesterLoginCode, isPhoneInTestPhoneAllowlist} from '../config/launchFlags.ts';
 import {saveUserChartCache} from '../chart/cache.ts';
 import {computeChart, validateChartInput} from '../chart/engine.ts';
 import {computeUnknownTimeDashaRange} from '../chart/factsLibrary.ts';
@@ -1019,6 +1023,8 @@ export async function saveConsentAdmin(params: {
   phoneFromToken?: string | null;
   language?: LanguageCode;
   testingOpenReport?: boolean;
+  firstTouch?: SourceAttributionInput | null;
+  lastTouch?: SourceAttributionInput | null;
   now?: Date;
 }): Promise<{
   ok: true;
@@ -1030,6 +1036,13 @@ export async function saveConsentAdmin(params: {
   const safeLanguage = normalizeLanguage(params.language);
 
   const {raw: existingRaw, profile: existingProfile} = await readExistingRawUserDoc(params.uid);
+  const attrFields = buildUserAttributionWriteFields({
+    existingData: existingRaw,
+    firstTouch: params.firstTouch,
+    lastTouch: params.lastTouch,
+    nowIso,
+  });
+
   if (
     existingProfile &&
     existingRaw &&
@@ -1038,7 +1051,15 @@ export async function saveConsentAdmin(params: {
     (existingRaw.consent as Record<string, unknown>).isOver18 === true &&
     (existingRaw.consent as Record<string, unknown>).acceptedDataUse === true
   ) {
-    // Existing user already consented: preserve immutable fields (cohort, testerSince, createdAt, consent)
+    // Existing user already consented: preserve immutable fields; backfill attribution if missing
+    if (Object.keys(attrFields).length > 0) {
+      try {
+        const db = getAdminDb();
+        await db.collection('users').doc(params.uid).set(attrFields, {merge: true});
+      } catch {
+        // non-fatal
+      }
+    }
     return {ok: true, profile: existingProfile, persistedToFirestore: true};
   }
 
@@ -1057,6 +1078,7 @@ export async function saveConsentAdmin(params: {
     },
     onboardingCompleted: existingProfile?.onboardingCompleted ?? false,
     updatedAt: nowIso,
+    ...attrFields,
   };
 
   if (!existingRaw?.createdAt) {
@@ -1179,6 +1201,8 @@ export async function saveOnboardingIntakeAdmin(params: {
   phoneFromToken?: string | null;
   input: unknown;
   markOnboardingCompleted?: boolean;
+  firstTouch?: SourceAttributionInput | null;
+  lastTouch?: SourceAttributionInput | null;
   now?: Date;
 }): Promise<SaveOnboardingIntakeResult> {
   const parsed = onboardingIntakeSchema.safeParse(params.input);
@@ -1431,6 +1455,14 @@ export async function saveOnboardingIntakeAdmin(params: {
       writePayload.testerSince = nowIso;
     }
   }
+
+  const attrFields = buildUserAttributionWriteFields({
+    existingData: existingRaw,
+    firstTouch: params.firstTouch,
+    lastTouch: params.lastTouch,
+    nowIso,
+  });
+  Object.assign(writePayload, attrFields);
 
   let persisted = false;
   try {
@@ -1779,18 +1811,13 @@ export async function changeUserPhoneAdmin(params: {
   now?: Date;
 }): Promise<
   | {ok: true; phone: string; profile: FirestoreUserProfile | null; persistedToFirestore: boolean}
-  | {ok: false; statusCode: 400; code: 'VALIDATION_ERROR'; error: string}
+  | {
+      ok: false;
+      statusCode: 400 | 403;
+      code: 'VALIDATION_ERROR' | 'SMS_VERIFICATION_REQUIRED';
+      error: string;
+    }
 > {
-  const expectedCode = (process.env.FIXED_ACCESS_CODE || '123456').trim();
-  const cleanCode = params.code.trim().replace(/\D/g, '');
-  if (cleanCode !== expectedCode) {
-    return {
-      ok: false,
-      statusCode: 400,
-      code: 'VALIDATION_ERROR',
-      error: 'Please enter the 6-digit verification code (123456 in beta).',
-    };
-  }
   const normalizedPhone = normalizePhoneNumber(params.phone, params.defaultDialCode || '+91');
   if (!normalizedPhone) {
     return {
@@ -1798,6 +1825,28 @@ export async function changeUserPhoneAdmin(params: {
       statusCode: 400,
       code: 'VALIDATION_ERROR',
       error: 'Please enter a valid mobile number.',
+    };
+  }
+  const activeAuthMode = getAuthMode();
+  if (activeAuthMode === 'sms' && !isPhoneInTestPhoneAllowlist(normalizedPhone)) {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'SMS_VERIFICATION_REQUIRED',
+      error: 'Mobile number changes require live SMS OTP verification.',
+    };
+  }
+  const expectedCode =
+    activeAuthMode === 'sms'
+      ? getTesterLoginCode()
+      : (process.env.FIXED_ACCESS_CODE || getTesterLoginCode() || '123456').trim();
+  const cleanCode = params.code.trim().replace(/\D/g, '');
+  if (cleanCode !== expectedCode) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      error: 'Please enter the valid 6-digit verification code.',
     };
   }
 

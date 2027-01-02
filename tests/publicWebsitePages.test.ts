@@ -156,11 +156,11 @@ describe('Public website pages (marketing site + app on one domain)', () => {
 
     // Contact & Privacy Grievance Officer line must NOT repeat company name
     const contactText = extractMainHtml(renderPublicRouteHtml('/contact')).replace(/<[^>]+>/g, '');
-    expect(contactText).toContain('Grievance Officer — officialdivyantar@gmail.com');
+    expect(contactText).toContain('Grievance Officer: officialdivyantar@gmail.com');
     expect(contactText).not.toContain('Grievance Officer, JAASN');
 
     const privacyText = extractMainHtml(renderPublicRouteHtml('/privacy')).replace(/<[^>]+>/g, '');
-    expect(privacyText).toContain('Grievance Officer — officialdivyantar@gmail.com');
+    expect(privacyText).toContain('Grievance Officer: officialdivyantar@gmail.com');
     expect(privacyText).not.toContain('Grievance Officer, JAASN');
 
     // In-app screens (HomeTab, You/ServicesTab, PlansOverlay) must NEVER show JAASN
@@ -225,7 +225,7 @@ describe('Public website pages (marketing site + app on one domain)', () => {
 
     // Hero: mobile-first conversion headline, 1-line sub, embedded question input, 3 quick chips, trust line, small sample link
     expect(landingBeta).toContain('Know WHEN to act, from your kundli.');
-    expect(landingBeta).toContain('Your exact birth chart');
+    expect(landingBeta).toContain('From your birth chart, we tell you the best months');
     expect(landingBeta).toContain('First answer free.');
     expect(landingBeta).toContain('hero-question-input');
     expect(landingBeta).toContain('Get my free answer');
@@ -279,7 +279,7 @@ describe('Public website pages (marketing site + app on one domain)', () => {
     expect(aboutMain).toContain('Rooted in tradition');
     expect(aboutMain).toContain('third-generation Vedic astrologer');
     expect(aboutMain).toContain('Practical by design');
-    expect(aboutMain).toContain('IIT, ISB and more');
+    expect(aboutMain).toContain('IIT and ISB');
     expect(aboutMain).toContain('Private and precise');
     expect(aboutMain).toContain('Start free');
     expect(aboutMain).not.toMatch(/JAASN/i);
@@ -297,8 +297,8 @@ describe('Public website pages (marketing site + app on one domain)', () => {
     expect(pricingHtml).toContain(BILLING_CATALOG_ITEMS.sub_family.title);
     expect(pricingHtml).toContain('pricing-subscription-faqs');
     expect(pricingHtml).toContain('href="/refund-policy"');
-    expect(pricingHtml).toContain('within 2 days of purchase');
-    expect(pricingHtml).toContain('may be rescheduled but not refunded');
+    expect(pricingHtml).toContain('within 2 days');
+    expect(pricingHtml).toContain('can be rescheduled');
     expect(pricingHtml).not.toMatch(/7 days|reschedule or refund/i);
 
     // Subscriptions hide cleanly when SUBSCRIPTIONS_ENABLED=false

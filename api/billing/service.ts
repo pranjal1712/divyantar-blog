@@ -250,6 +250,48 @@ async function recordPhoneLastFreeQuestionAt(
   }
 }
 
+export async function hasPhoneFreeQuestionAllowance(phone: string): Promise<boolean> {
+  const normalized = normalizePhoneForAllowance(phone);
+  if (!normalized) return false;
+  const hash = hashPhoneForAllowance(normalized);
+  if (freeAllowanceByPhoneMemory.has(hash)) return true;
+  const db = getAdminDb();
+  if (!db) return false;
+  const snap = await db.collection('freeQuestionAllowance').doc(hash).get();
+  return snap.exists;
+}
+
+export async function clearPhoneFreeQuestionAllowance(phone: string): Promise<boolean> {
+  const normalized = normalizePhoneForAllowance(phone);
+  if (!normalized) return false;
+  const hash = hashPhoneForAllowance(normalized);
+  const hadMem = freeAllowanceByPhoneMemory.delete(hash);
+  const db = getAdminDb();
+  if (!db) return hadMem;
+  const ref = db.collection('freeQuestionAllowance').doc(hash);
+  const snap = await ref.get();
+  if (snap.exists) {
+    await ref.delete();
+    return true;
+  }
+  return hadMem;
+}
+
+export async function deleteUserBillingStateAndCredits(uid: string): Promise<number> {
+  const hadMem = billingMemory.delete(uid);
+  const prefix = `${uid}:`;
+  for (const k of recentPurchaseGuard.keys()) {
+    if (k.startsWith(prefix)) recentPurchaseGuard.delete(k);
+  }
+  const db = getAdminDb();
+  if (!db) return hadMem ? 1 : 0;
+  const snap = await db.collection('users').doc(uid).collection('planState').get();
+  for (const docSnap of snap.docs) {
+    await docSnap.ref.delete();
+  }
+  return snap.size > 0 ? snap.size : hadMem ? 1 : 0;
+}
+
 /**
  * Strips server-only fields (such as lastFreeQuestionAt) before sending billing
  * state to any client or API consumer.

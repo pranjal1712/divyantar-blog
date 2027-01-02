@@ -1,94 +1,19 @@
-import React, {useCallback, useEffect, useState} from 'react';
-import {onAuthStateChanged, type User} from 'firebase/auth';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {type User} from 'firebase/auth';
+import {Menu, X, LogOut, ArrowLeft} from 'lucide-react';
 import {api} from '../../lib/api';
 import {consoleAuth} from '../../lib/firebase';
 import {isPreviewDevEnvironment} from '../../lib/previewEnv';
 import type {ConsoleCounts, HealthStatusResponse} from '../../types/console';
+import {
+  ConsoleAuthGate,
+  useConsoleAuth,
+  type ConsoleAuthState,
+} from './ConsoleAuthGate';
 
-const ADMIN_EMAIL = 'ankit.iitv@gmail.com';
-
-export interface ConsoleAuthState {
-  user: User | null;
-  authReady: boolean;
-  hasRole: boolean;
-  canAccess: boolean;
-  isDev: boolean;
-}
-
-export function useConsoleAuth(): ConsoleAuthState {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [hasRole, setHasRole] = useState(false);
-  const isDev = isPreviewDevEnvironment();
-
-  const checkClaims = useCallback(async (u: User | null) => {
-    if (!u) {
-      setHasRole(false);
-      return;
-    }
-    try {
-      const tokenRes = await u.getIdTokenResult();
-      const claims = tokenRes.claims;
-      let authorized =
-        claims.role === 'admin' ||
-        claims.role === 'guide' ||
-        claims.admin === true ||
-        claims.guide === true ||
-        (u.email === ADMIN_EMAIL && u.emailVerified);
-
-      if (!authorized) {
-        try {
-          const meRes = await fetch('/api/console/data/me', {
-            headers: {Authorization: `Bearer ${tokenRes.token}`},
-          });
-          if (meRes.ok) {
-            const me = (await meRes.json()) as {role?: string};
-            if (me.role === 'owner' || me.role === 'astrologer' || me.role === 'analyst') {
-              authorized = true;
-            }
-          }
-        } catch {
-          // Ignore network error
-        }
-      }
-
-      if (!authorized) {
-        try {
-          const sync = await api.syncAuthRole(tokenRes.token);
-          if (sync.refreshTokenRequired) {
-            await u.getIdToken(true);
-          }
-          if (sync.isAdmin || sync.isGuide) {
-            authorized = true;
-          }
-        } catch {
-          // Non-admin user or offline
-        }
-      }
-
-      setHasRole(authorized);
-    } catch {
-      setHasRole(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const unsub = onAuthStateChanged(consoleAuth, async (u) => {
-      setUser(u);
-      await checkClaims(u);
-      setAuthReady(true);
-    });
-    return () => unsub();
-  }, [checkClaims]);
-
-  return {
-    user,
-    authReady,
-    hasRole,
-    canAccess: hasRole || isDev,
-    isDev,
-  };
-}
+export {useConsoleAuth, type ConsoleAuthState};
+// Retain direct reference to shared consoleAuth instance for eager Firebase Auth bootstrap
+void consoleAuth;
 
 function usePublishedStorageWarning(): HealthStatusResponse | null {
   const [warningHealth, setWarningHealth] = useState<HealthStatusResponse | null>(null);
@@ -118,6 +43,47 @@ function usePublishedStorageWarning(): HealthStatusResponse | null {
   return warningHealth;
 }
 
+/**
+ * Forward PageDown / PageUp / Space / Home / End keyboard navigation to the
+ * independently scrollable main pane whenever focus is not inside a form control
+ * or interactive button/link. Ensures keyboard scrolling works immediately upon load.
+ */
+function useKeyboardMainScroll(scrollRef: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+        if (event.key === ' ' && (tag === 'BUTTON' || tag === 'A' || target.getAttribute('role') === 'button')) {
+          return;
+        }
+      }
+      const el = scrollRef.current;
+      if (!el) return;
+      const pageDelta = Math.max(240, Math.round(el.clientHeight * 0.82));
+      if (event.key === 'PageDown' || (event.key === ' ' && !event.shiftKey)) {
+        event.preventDefault();
+        el.scrollBy({top: pageDelta, behavior: 'smooth'});
+      } else if (event.key === 'PageUp' || (event.key === ' ' && event.shiftKey)) {
+        event.preventDefault();
+        el.scrollBy({top: -pageDelta, behavior: 'smooth'});
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [scrollRef]);
+}
+
 const StoragePersistenceWarningBanner: React.FC<{health: HealthStatusResponse | null}> = ({
   health,
 }) => {
@@ -141,6 +107,7 @@ const StoragePersistenceWarningBanner: React.FC<{health: HealthStatusResponse | 
 
 export type ConsoleNavKey =
   | 'home'
+  | 'users'
   | 'data'
   | 'insights'
   | 'testers'
@@ -162,8 +129,9 @@ interface NavItem {
   badgeKey?: keyof ConsoleCounts;
 }
 
-const NAV_ITEMS: NavItem[] = [
+export const CONSOLE_NAV_ITEMS: NavItem[] = [
   {key: 'home', label: 'Console Home', href: '/console'},
+  {key: 'users', label: 'Users', href: '/console/users'},
   {key: 'data', label: 'Data Console', href: '/console/data'},
   {key: 'insights', label: 'Testing Insights', href: '/console/insights'},
   {key: 'testers', label: 'Beta testers', href: '/console/testers'},
@@ -178,17 +146,7 @@ const NAV_ITEMS: NavItem[] = [
   {key: 'design', label: 'Design system', href: '/design-system'},
 ];
 
-interface ConsoleLayoutProps {
-  activeNav: ConsoleNavKey;
-  title: string;
-  subtitle?: string;
-  headerRight?: React.ReactNode;
-  children: (ctx: {
-    user: User | null;
-    counts: ConsoleCounts;
-    refreshCounts: () => Promise<void>;
-  }) => React.ReactNode;
-}
+const NAV_ITEMS = CONSOLE_NAV_ITEMS;
 
 const EMPTY_COUNTS: ConsoleCounts = {
   inReviewPacks: 0,
@@ -196,27 +154,301 @@ const EMPTY_COUNTS: ConsoleCounts = {
   pendingWhatsapp: 0,
 };
 
+interface SidebarNavListProps {
+  activeNav: ConsoleNavKey;
+  counts: ConsoleCounts;
+  onItemClick?: () => void;
+}
+
+const SidebarNavList: React.FC<SidebarNavListProps> = ({activeNav, counts, onItemClick}) => (
+  <nav aria-label="Console navigation" className="p-3 space-y-1">
+    {NAV_ITEMS.map((item) => {
+      const active = item.key === activeNav;
+      const badgeCount = item.badgeKey ? counts[item.badgeKey] : 0;
+      return (
+        <a
+          key={item.key}
+          href={item.href}
+          onClick={onItemClick}
+          aria-current={active ? 'page' : undefined}
+          className={`flex items-center justify-between gap-2 px-3 py-2.5 min-h-[40px] rounded-xl text-sm transition-colors ${
+            active
+              ? 'bg-[#1B1917] text-white font-semibold shadow-xs'
+              : 'text-[#3F3932] hover:bg-[#EAE2D3] hover:text-[#1B1917] font-medium'
+          }`}
+        >
+          <span className="truncate">{item.label}</span>
+          {item.badgeKey && (
+            <span
+              className={`min-w-[22px] h-[20px] px-1.5 rounded-full text-[11px] font-semibold inline-flex items-center justify-center tabular-nums ${
+                active
+                  ? badgeCount > 0
+                    ? 'bg-[#D99B43] text-[#1B1917]'
+                    : 'bg-white/20 text-white'
+                  : badgeCount > 0
+                    ? 'bg-[#8F5B18] text-white'
+                    : 'bg-[#E5DCCB] text-[#3F3932]'
+              }`}
+            >
+              {badgeCount}
+            </span>
+          )}
+        </a>
+      );
+    })}
+  </nav>
+);
+
+interface ConsoleFrameProps {
+  activeNav: ConsoleNavKey;
+  counts: ConsoleCounts;
+  roleLabel: string;
+  signedInLabel?: string | null;
+  onSignOut?: () => void;
+  storageWarning: HealthStatusResponse | null;
+  pageHeader?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+const ConsoleFrame: React.FC<ConsoleFrameProps> = ({
+  activeNav,
+  counts,
+  roleLabel,
+  signedInLabel,
+  onSignOut,
+  storageWarning,
+  pageHeader,
+  children,
+}) => {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  useKeyboardMainScroll(mainScrollRef);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOpen]);
+
+  const activeItemLabel = NAV_ITEMS.find((item) => item.key === activeNav)?.label ?? 'Console';
+
+  return (
+    <div className="dv-console-root h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-[#FAF6F0] text-[#1B1917] flex flex-col lg:flex-row">
+      {/* Mobile / Tablet Top Bar (< lg) */}
+      <div className="lg:hidden shrink-0 bg-[#F4EFE6] border-b border-[#DFD4C0] px-3 py-2 flex items-center justify-between gap-2 z-30">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open console navigation"
+            aria-expanded={drawerOpen}
+            className="w-11 h-11 rounded-xl border border-[#DFD4C0] bg-white text-[#1B1917] inline-flex items-center justify-center shrink-0 hover:bg-[#FAF6F0] cursor-pointer"
+          >
+            <Menu className="w-5 h-5" aria-hidden="true" />
+          </button>
+          <div className="min-w-0">
+            <a
+              href="/console"
+              className="block text-sm font-bold tracking-tight text-[#1B1917] truncate"
+            >
+              Divyantar Console
+            </a>
+            <p className="text-[11px] font-medium text-[#5C5348] truncate">
+              {activeItemLabel} · {roleLabel}
+            </p>
+          </div>
+        </div>
+        <a
+          href="/"
+          className="px-3 min-h-[40px] inline-flex items-center rounded-lg text-xs font-semibold text-[#7A5119] hover:bg-[#EAE2D3] shrink-0"
+        >
+          Open app
+        </a>
+      </div>
+
+      {/* Mobile / Tablet Slide-over Drawer */}
+      {drawerOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Console navigation menu"
+        >
+          <div
+            aria-hidden="true"
+            onClick={() => setDrawerOpen(false)}
+            className="fixed inset-0 bg-[#1B1917]/45 backdrop-blur-[1px]"
+          />
+          <aside className="relative z-10 w-72 max-w-[84vw] h-[100dvh] bg-[#F4EFE6] border-r border-[#DFD4C0] flex flex-col shadow-2xl">
+            <div className="px-4 py-3.5 border-b border-[#DFD4C0] flex items-center justify-between gap-2 shrink-0">
+              <div>
+                <a
+                  href="/console"
+                  onClick={() => setDrawerOpen(false)}
+                  className="text-base font-bold tracking-tight text-[#1B1917]"
+                >
+                  Divyantar Console
+                </a>
+                <p className="text-xs font-medium text-[#5C5348] mt-0.5">{roleLabel}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Close menu"
+                className="w-10 h-10 rounded-xl bg-white border border-[#DFD4C0] text-[#1B1917] inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
+              <SidebarNavList
+                activeNav={activeNav}
+                counts={counts}
+                onItemClick={() => setDrawerOpen(false)}
+              />
+            </div>
+            <div className="shrink-0 px-4 py-3.5 border-t border-[#DFD4C0] bg-[#EFE8DC] space-y-2">
+              {signedInLabel && (
+                <p className="text-[11px] text-[#5C5348] truncate">{signedInLabel}</p>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                {onSignOut && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      onSignOut();
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7A5119] hover:text-[#1B1917] min-h-[36px] cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                    Sign out
+                  </button>
+                )}
+                <a
+                  href="/"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#3F3932] hover:text-[#1B1917] min-h-[36px]"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                  Member app
+                </a>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Desktop Sticky Sidebar (lg+) */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:h-full lg:shrink-0 bg-[#F4EFE6] border-r border-[#DFD4C0]">
+        <div className="px-5 py-4 border-b border-[#DFD4C0] shrink-0">
+          <a href="/console" className="text-[17px] font-bold tracking-tight text-[#1B1917] block">
+            Divyantar Console
+          </a>
+          <p className="text-xs font-medium text-[#5C5348] mt-0.5">{roleLabel}</p>
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
+          <SidebarNavList activeNav={activeNav} counts={counts} />
+        </div>
+
+        <div className="shrink-0 flex flex-col gap-2 px-5 py-4 border-t border-[#DFD4C0] bg-[#EFE8DC]/70">
+          {signedInLabel && (
+            <p className="text-[11px] font-medium text-[#5C5348] truncate" title={signedInLabel}>
+              {signedInLabel}
+            </p>
+          )}
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex items-center gap-1.5 text-left text-xs font-semibold text-[#7A5119] hover:text-[#1B1917] cursor-pointer py-1"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              Sign out
+            </button>
+          )}
+          <a
+            href="/"
+            className="text-xs font-semibold text-[#3F3932] hover:text-[#1B1917] inline-flex items-center gap-1 py-1"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            Back to member app
+          </a>
+        </div>
+      </aside>
+
+      {/* Independently Scrollable Main Content Pane */}
+      <div
+        ref={mainScrollRef}
+        data-testid="console-main-scroll"
+        tabIndex={0}
+        className="dv-console-scroll flex-1 min-w-0 min-h-0 h-full overflow-y-auto overscroll-y-contain focus:outline-none"
+      >
+        <StoragePersistenceWarningBanner health={storageWarning} />
+        {pageHeader}
+        {children}
+      </div>
+    </div>
+  );
+};
+
+interface ConsoleLayoutProps {
+  activeNav: ConsoleNavKey;
+  title: string;
+  subtitle?: string;
+  headerRight?: React.ReactNode;
+  /** When true and the user is owner/admin, omit the generic layout header so the child renders its own sticky header. */
+  omitHeaderForOwner?: boolean;
+  /** When true and the user is owner/admin, remove max-w-6xl / outer padding so full-bleed sticky headers align cleanly. */
+  fullWidthForOwner?: boolean;
+  children: (ctx: {
+    user: User | null;
+    counts: ConsoleCounts;
+    refreshCounts: () => Promise<void>;
+    consoleRole: ConsoleAuthState['consoleRole'];
+    isOwnerOrAdmin: boolean;
+    getIdToken: ConsoleAuthState['getIdToken'];
+  }) => React.ReactNode;
+}
+
 export const ConsoleLayout: React.FC<ConsoleLayoutProps> = ({
   activeNav,
   title,
   subtitle,
   headerRight,
+  omitHeaderForOwner = false,
+  fullWidthForOwner = false,
   children,
 }) => {
-  const {user, authReady, canAccess, isDev, hasRole} = useConsoleAuth();
+  const authState = useConsoleAuth();
+  const {
+    user,
+    activeUser,
+    authReady,
+    canAccess,
+    isDev,
+    hasRole,
+    consoleRole,
+    getIdToken,
+    signOutAndReset,
+  } = authState;
+  const isOwnerOrAdmin = consoleRole === 'owner' || consoleRole === 'admin';
   const [counts, setCounts] = useState<ConsoleCounts>(EMPTY_COUNTS);
   const storageWarning = usePublishedStorageWarning();
 
   const refreshCounts = useCallback(async () => {
     if (!canAccess) return;
     try {
-      const idToken = user ? await user.getIdToken() : null;
+      const idToken = await getIdToken();
       const res = await api.consoleGetCounts(idToken);
       setCounts(res.counts);
     } catch {
       // Non-blocking badge refresh
     }
-  }, [canAccess, user]);
+  }, [canAccess, getIdToken]);
 
   useEffect(() => {
     if (authReady && canAccess) {
@@ -224,118 +456,60 @@ export const ConsoleLayout: React.FC<ConsoleLayoutProps> = ({
     }
   }, [authReady, canAccess, refreshCounts]);
 
-  if (!authReady) {
+  if (!authReady || !canAccess) {
     return (
-      <div className="min-h-screen bg-[#FAF6F0] flex items-center justify-center text-[#5A5248] text-sm">
-        Loading Divyantar console…
-      </div>
+      <ConsoleAuthGate authState={authState} loadingLabel="Loading Divyantar console…">
+        {null}
+      </ConsoleAuthGate>
     );
   }
 
-  if (!canAccess) {
-    return (
-      <div className="min-h-screen bg-[#FAF6F0] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-[#E7DEC8] rounded-2xl p-6 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32] mb-2">
-            Divyantar Ops Console
-          </p>
-          <h1 className="text-xl font-semibold text-[#1B1917] mb-2">Guide or admin access required</h1>
-          <p className="text-sm text-[#6B6258] mb-5">
-            Sign in with a guide or admin account to view the operations console.
-          </p>
-          <a
-            href="/"
-            className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[#1B1917] text-white text-sm font-medium"
-          >
-            Return to app
-          </a>
-        </div>
-      </div>
-    );
-  }
+  const roleLabel =
+    consoleRole === 'owner'
+      ? 'Owner · Operations Console'
+      : consoleRole === 'admin'
+        ? 'Admin · Operations Console'
+        : hasRole
+          ? 'Guide / Astrologer'
+          : isDev
+            ? 'Preview mode'
+            : 'Operations Console';
+
+  const signedInLabel = activeUser?.email || activeUser?.phoneNumber || null;
+  const hideHeader = omitHeaderForOwner && isOwnerOrAdmin;
+  const useFullWidth = fullWidthForOwner && isOwnerOrAdmin;
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#1B1917] flex flex-col lg:flex-row">
-      {/* Left Navigation Sidebar */}
-      <aside className="w-full lg:w-64 lg:min-h-screen bg-[#F4EFE6] border-b lg:border-b-0 lg:border-r border-[#E5DCCB] flex-shrink-0">
-        <div className="px-5 py-4 border-b border-[#E5DCCB] flex items-center justify-between lg:block">
-          <div>
-            <a href="/console" className="text-lg font-semibold tracking-tight text-[#1B1917]">
-              Divyantar Console
-            </a>
-            <p className="text-xs text-[#786E62] mt-0.5">
-              {hasRole ? 'Guide / Admin' : isDev ? 'Preview mode' : 'Ops'}
-            </p>
-          </div>
-          <a
-            href="/"
-            className="lg:hidden text-xs font-medium text-[#7A5B2B] underline underline-offset-2"
-          >
-            Open app
-          </a>
-        </div>
-
-        <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible">
-          {NAV_ITEMS.map((item) => {
-            const active = item.key === activeNav;
-            const badgeCount = item.badgeKey ? counts[item.badgeKey] : 0;
-            return (
-              <a
-                key={item.key}
-                href={item.href}
-                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm whitespace-nowrap transition-colors ${
-                  active
-                    ? 'bg-[#1B1917] text-white font-medium shadow-xs'
-                    : 'text-[#3F3932] hover:bg-[#EAE2D3]'
-                }`}
-              >
-                <span>{item.label}</span>
-                {item.badgeKey && (
-                  <span
-                    className={`min-w-[22px] h-[20px] px-1.5 rounded-full text-[11px] font-semibold inline-flex items-center justify-center tabular-nums ${
-                      active
-                        ? badgeCount > 0
-                          ? 'bg-[#D99B43] text-[#1B1917]'
-                          : 'bg-white/15 text-white/80'
-                        : badgeCount > 0
-                          ? 'bg-[#B47B34] text-white'
-                          : 'bg-[#E5DCCB] text-[#6B6258]'
-                    }`}
-                  >
-                    {badgeCount}
-                  </span>
-                )}
-              </a>
-            );
-          })}
-        </nav>
-
-        <div className="hidden lg:block px-5 py-4 mt-auto border-t border-[#E5DCCB]">
-          <a
-            href="/"
-            className="text-xs font-medium text-[#6B6258] hover:text-[#1B1917] inline-flex items-center gap-1"
-          >
-            ← Back to member app
-          </a>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <div className="flex-1 min-w-0">
-        <StoragePersistenceWarningBanner health={storageWarning} />
-        <header className="bg-white/85 backdrop-blur border-b border-[#E5DCCB] px-5 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-[#1B1917]">{title}</h1>
-            {subtitle && <p className="text-xs text-[#6B6258] mt-0.5">{subtitle}</p>}
-          </div>
-          {headerRight && <div className="flex items-center gap-2">{headerRight}</div>}
-        </header>
-
-        <main className="p-5 lg:p-8 max-w-6xl">
-          {children({user, counts, refreshCounts})}
-        </main>
-      </div>
-    </div>
+    <ConsoleFrame
+      activeNav={activeNav}
+      counts={counts}
+      roleLabel={roleLabel}
+      signedInLabel={signedInLabel}
+      onSignOut={activeUser ? () => void signOutAndReset() : undefined}
+      storageWarning={storageWarning}
+      pageHeader={
+        hideHeader ? undefined : (
+          <header className="sticky top-0 z-20 bg-[#FAF6F0]/95 backdrop-blur border-b border-[#DFD4C0] px-5 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-[#1B1917]">{title}</h1>
+              {subtitle && <p className="text-xs font-medium text-[#5C5348] mt-0.5">{subtitle}</p>}
+            </div>
+            {headerRight && <div className="flex items-center gap-2">{headerRight}</div>}
+          </header>
+        )
+      }
+    >
+      <main className={useFullWidth ? 'w-full' : 'p-5 lg:p-8 max-w-6xl'}>
+        {children({
+          user: user ?? (activeUser as unknown as User | null),
+          counts,
+          refreshCounts,
+          consoleRole,
+          isOwnerOrAdmin,
+          getIdToken,
+        })}
+      </main>
+    </ConsoleFrame>
   );
 };
 
@@ -345,15 +519,17 @@ interface ConsoleSidebarShellProps {
 }
 
 /**
- * Lightweight left-nav shell used to wrap existing console/admin screens
- * (/console/review, /console/calls, /console/whatsapp, /admin/content)
- * so every ops page shares the unified sidebar and live count badges.
+ * Unified left-nav shell wrapping standalone console/admin screens
+ * (/console/review, /console/calls, /admin/content) with independent main-pane
+ * scrolling, sticky desktop sidebar, mobile drawer, and live count badges.
  */
 export const ConsoleSidebarShell: React.FC<ConsoleSidebarShellProps> = ({
   activeNav,
   children,
 }) => {
-  const {user, authReady, canAccess, hasRole, isDev} = useConsoleAuth();
+  const authState = useConsoleAuth();
+  const {activeUser, authReady, canAccess, hasRole, isDev, consoleRole, getIdToken, signOutAndReset} =
+    authState;
   const [counts, setCounts] = useState<ConsoleCounts>(EMPTY_COUNTS);
   const storageWarning = usePublishedStorageWarning();
 
@@ -362,7 +538,7 @@ export const ConsoleSidebarShell: React.FC<ConsoleSidebarShellProps> = ({
     let active = true;
     (async () => {
       try {
-        const idToken = user ? await user.getIdToken() : null;
+        const idToken = await getIdToken();
         const res = await api.consoleGetCounts(idToken);
         if (active) setCounts(res.counts);
       } catch {
@@ -372,77 +548,37 @@ export const ConsoleSidebarShell: React.FC<ConsoleSidebarShellProps> = ({
     return () => {
       active = false;
     };
-  }, [authReady, canAccess, user]);
+  }, [authReady, canAccess, getIdToken]);
+
+  if (!authReady || !canAccess) {
+    return (
+      <ConsoleAuthGate authState={authState} loadingLabel="Loading Divyantar console…">
+        {null}
+      </ConsoleAuthGate>
+    );
+  }
+
+  const roleLabel =
+    consoleRole === 'owner'
+      ? 'Owner · Operations Console'
+      : consoleRole === 'admin'
+        ? 'Admin · Operations Console'
+        : hasRole
+          ? 'Guide / Astrologer'
+          : isDev
+            ? 'Preview mode'
+            : 'Operations Console';
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#1B1917] flex flex-col lg:flex-row">
-      <aside className="w-full lg:w-64 lg:min-h-screen bg-[#F4EFE6] border-b lg:border-b-0 lg:border-r border-[#E5DCCB] flex-shrink-0">
-        <div className="px-5 py-4 border-b border-[#E5DCCB] flex items-center justify-between lg:block">
-          <div>
-            <a href="/console" className="text-lg font-semibold tracking-tight text-[#1B1917]">
-              Divyantar Console
-            </a>
-            <p className="text-xs text-[#786E62] mt-0.5">
-              {hasRole ? 'Guide / Admin' : isDev ? 'Preview mode' : 'Ops'}
-            </p>
-          </div>
-          <a
-            href="/"
-            className="lg:hidden text-xs font-medium text-[#7A5B2B] underline underline-offset-2"
-          >
-            Open app
-          </a>
-        </div>
-
-        <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible">
-          {NAV_ITEMS.map((item) => {
-            const active = item.key === activeNav;
-            const badgeCount = item.badgeKey ? counts[item.badgeKey] : 0;
-            return (
-              <a
-                key={item.key}
-                href={item.href}
-                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm whitespace-nowrap transition-colors ${
-                  active
-                    ? 'bg-[#1B1917] text-white font-medium shadow-xs'
-                    : 'text-[#3F3932] hover:bg-[#EAE2D3]'
-                }`}
-              >
-                <span>{item.label}</span>
-                {item.badgeKey && (
-                  <span
-                    className={`min-w-[22px] h-[20px] px-1.5 rounded-full text-[11px] font-semibold inline-flex items-center justify-center tabular-nums ${
-                      active
-                        ? badgeCount > 0
-                          ? 'bg-[#D99B43] text-[#1B1917]'
-                          : 'bg-white/15 text-white/80'
-                        : badgeCount > 0
-                          ? 'bg-[#B47B34] text-white'
-                          : 'bg-[#E5DCCB] text-[#6B6258]'
-                    }`}
-                  >
-                    {badgeCount}
-                  </span>
-                )}
-              </a>
-            );
-          })}
-        </nav>
-
-        <div className="hidden lg:block px-5 py-4 mt-auto border-t border-[#E5DCCB]">
-          <a
-            href="/"
-            className="text-xs font-medium text-[#6B6258] hover:text-[#1B1917] inline-flex items-center gap-1"
-          >
-            ← Back to member app
-          </a>
-        </div>
-      </aside>
-
-      <div className="flex-1 min-w-0">
-        <StoragePersistenceWarningBanner health={storageWarning} />
-        {children}
-      </div>
-    </div>
+    <ConsoleFrame
+      activeNav={activeNav}
+      counts={counts}
+      roleLabel={roleLabel}
+      signedInLabel={activeUser?.email || activeUser?.phoneNumber || null}
+      onSignOut={activeUser ? () => void signOutAndReset() : undefined}
+      storageWarning={storageWarning}
+    >
+      {children}
+    </ConsoleFrame>
   );
 };

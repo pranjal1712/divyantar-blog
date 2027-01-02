@@ -4,7 +4,8 @@
  * so public pages stay small and fast.
  */
 
-import {getLandingAttribution} from './landingAttribution';
+import {detectClientDeviceType} from '../../config/sourceAttribution.ts';
+import {getLandingAttribution} from './landingAttribution.ts';
 
 export type PublicFunnelEvent =
   | 'page_visit'
@@ -28,8 +29,19 @@ export async function trackPublicFunnelEvent(
   visitorKey: string
 ): Promise<void> {
   if (typeof fetch !== 'function') return;
-  const {landingPath, referrerDomain, fbclid, utmSource, utmMedium, utmCampaign, utmContent} =
-    getLandingAttribution();
+  const {
+    landingPath,
+    referrerDomain,
+    fbclid,
+    gclid,
+    utmSource,
+    utmMedium,
+    utmCampaign,
+    utmContent,
+    utmTerm,
+    inAppBrowser,
+  } = getLandingAttribution();
+  const deviceType = detectClientDeviceType();
   try {
     await fetch('/api/analytics/event', {
       method: 'POST',
@@ -39,11 +51,15 @@ export async function trackPublicFunnelEvent(
         visitorKey,
         landingPath,
         referrerDomain,
+        ...(deviceType !== 'unknown' ? {deviceType} : {}),
         ...(fbclid ? {fbclid} : {}),
+        ...(gclid ? {gclid} : {}),
         ...(utmSource ? {utmSource} : {}),
         ...(utmMedium ? {utmMedium} : {}),
         ...(utmCampaign ? {utmCampaign} : {}),
         ...(utmContent ? {utmContent} : {}),
+        ...(utmTerm ? {utmTerm} : {}),
+        ...(inAppBrowser ? {inAppBrowser} : {}),
       }),
       keepalive: true,
     });

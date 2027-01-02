@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect} from 'react';
 import './index.css';
 import {ConsoleSidebarShell} from './components/console/ConsoleLayout';
 import {AdminChartPage} from './components/screens/AdminChartPage';
@@ -20,6 +20,7 @@ import {PublicNotFoundPage} from './components/screens/PublicNotFoundPage';
 
 export function isConsoleOrAdminPath(pathname: string): boolean {
   return (
+    pathname === '/admin' ||
     pathname === '/admin/chart' ||
     pathname === '/admin/content' ||
     pathname === '/design-system' ||
@@ -29,6 +30,20 @@ export function isConsoleOrAdminPath(pathname: string): boolean {
 }
 
 export default function ConsoleRouter({pathname}: {pathname: string}) {
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.add('dv-console-page');
+    document.body.classList.add('dv-console-page');
+    return () => {
+      document.documentElement.classList.remove('dv-console-page');
+      document.body.classList.remove('dv-console-page');
+    };
+  }, []);
+
+  if (pathname === '/admin') {
+    return <ConsoleHomePage />;
+  }
+
   if (pathname === '/admin/chart') {
     return <AdminChartPage />;
   }
@@ -108,6 +123,10 @@ export default function ConsoleRouter({pathname}: {pathname: string}) {
 
   if (pathname === '/console/rules') {
     return <ConsoleRulesStudioPage />;
+  }
+
+  if (pathname === '/console/users' || pathname.startsWith('/console/users/')) {
+    return <ConsoleDataPage initialTab="users" />;
   }
 
   if (pathname === '/console/data' || pathname.startsWith('/console/data/')) {

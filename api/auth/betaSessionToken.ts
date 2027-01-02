@@ -7,7 +7,7 @@ const BETA_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const SERVER_CONFIG_COLLECTION = 'serverConfig';
 const BETA_SESSION_DOC_ID = 'betaSession';
 
-export type SessionAuthMode = 'fixed_code' | 'firebase_sms';
+export type SessionAuthMode = 'fixed_code' | 'firebase_sms' | 'msg91_sms';
 
 interface BetaSessionPayload {
   uid: string;
@@ -165,7 +165,9 @@ export function verifyBetaSessionToken(
     !parsed.uid.trim() ||
     typeof parsed.verified_phone !== 'string' ||
     !parsed.verified_phone.trim() ||
-    (parsed.auth_mode !== 'fixed_code' && parsed.auth_mode !== 'firebase_sms') ||
+    (parsed.auth_mode !== 'fixed_code' &&
+      parsed.auth_mode !== 'firebase_sms' &&
+      parsed.auth_mode !== 'msg91_sms') ||
     typeof parsed.exp !== 'number'
   ) {
     return null;
@@ -182,7 +184,10 @@ export function verifyBetaSessionToken(
     exp: parsed.exp,
     firebase: {
       identities: {phone: [parsed.verified_phone]},
-      sign_in_provider: parsed.auth_mode === 'firebase_sms' ? 'phone' : 'custom',
+      sign_in_provider:
+        parsed.auth_mode === 'firebase_sms' || parsed.auth_mode === 'msg91_sms'
+          ? 'phone'
+          : 'custom',
     },
     iat: parsed.iat,
     iss: `https://securetoken.google.com/${firebaseAppletConfig.projectId}`,

@@ -28,6 +28,13 @@ import {
   resolveNonOverlappingBestWindow,
 } from '../../src/lib/panchangTimings.ts';
 import {handleFirestoreWriteError, recordFirestoreWriteSuccess} from '../storageHealth.ts';
+import {
+  localizeDateRangeString,
+  localizeMonthShortServer,
+  localizeNakshatraNameServer,
+  localizeSignNameServer,
+  localizeWeekdayShortServer,
+} from '../guidance/language.ts';
 
 export const FAMILY_EDIT_LOCK_HOURS = 24;
 export const FAMILY_REMOVED_SLOT_COOLDOWN_DAYS = 30;
@@ -44,10 +51,12 @@ export const VALID_FAMILY_RELATIONS: readonly FamilyRelation[] = [
 
 const membersMemory = new Map<string, Map<string, FamilyMemberRecord>>();
 const memberChartCache = new Map<string, ChartResult>();
+const coupleCacheMemory = new Map<string, CoupleCompatibilityView>();
 
 export function resetFamilyMemoryForTest(): void {
   membersMemory.clear();
   memberChartCache.clear();
+  coupleCacheMemory.clear();
 }
 
 export async function deleteUserFamilyMembers(uid: string): Promise<void> {
@@ -365,7 +374,7 @@ const AREA_ACTIONS: Record<PillarKey, Record<WindowStatusKey, readonly string[]>
     ],
     careful: [
       'Avoid settling old arguments late at night; postpone heavy debates.',
-      'Pause before reacting to sharp wording — revisit tomorrow morning.',
+      'Pause before reacting to sharp wording, and revisit tomorrow morning.',
       'Keep evening plans simple and low-pressure.',
     ],
   },
@@ -390,7 +399,7 @@ const AREA_ACTIONS: Record<PillarKey, Record<WindowStatusKey, readonly string[]>
     good: [
       'Review investments, negotiate terms, or close a planned financial task.',
       'Set up an automated savings step or review pricing/fees clearly.',
-      'Put agreed financial numbers in writing while clarity is strong.',
+      'Put agreed financial numbers in writing while terms are fresh.',
     ],
     prepare: [
       'Audit monthly expenses and compare quotes before committing funds.',
@@ -652,8 +661,8 @@ export function buildChartDayStrip(params: {
     const dtMs = baseUtc + i * 86_400_000;
     const dt = new Date(dtMs);
     const iso = dt.toISOString().slice(0, 10);
-    const dateShort = `${dt.getUTCDate()} ${SHORT_MONTHS[dt.getUTCMonth()]}`;
-    const weekdayShort = SHORT_WEEKDAYS[dt.getUTCDay()];
+    const dateShort = `${dt.getUTCDate()} ${localizeMonthShortServer(dt.getUTCMonth(), params.language)}`;
+    const weekdayShort = localizeWeekdayShortServer(dt.getUTCDay(), params.language);
 
     const daysSinceJ2000 = (dtMs - j2000Ms) / 86_400_000;
     const transitMoonDeg = ((218.316 + 13.176396 * daysSinceJ2000 - 24.1) % 360 + 360) % 360;
@@ -816,10 +825,10 @@ export async function getFamilyOverview(params: {
       weekdayShort: d.weekdayShort,
       note:
         language === 'hi'
-          ? 'सभी सदस्यों के लिए एक साथ अच्छा समय — पारिवारिक निर्णय या मिलने का श्रेष्ठ दिन।'
+          ? 'सभी सदस्यों के लिए एक साथ अच्छा समय: पारिवारिक निर्णय या मिलने का श्रेष्ठ दिन।'
           : language === 'hinglish'
-            ? 'Sabhi members ke liye ek saath Achha samay — family decision ya milne ka best din.'
-            : 'All family members align in supportive timing — strongest day for shared plans.',
+            ? 'Sabhi members ke liye ek saath Achha samay: family decision ya milne ka best din.'
+            : 'All family members line up on a good day: strongest slot for shared plans.',
     }));
 
   return {
@@ -841,66 +850,130 @@ export async function getFamilyOverview(params: {
 
 const KOOTA_META: Array<{
   key: AshtakootKootaItem['key'];
-  label: string;
+  label: Record<LanguageCode, string>;
   max: number;
-  highNote: string;
-  lowNote: string;
+  highNote: Record<LanguageCode, string>;
+  lowNote: Record<LanguageCode, string>;
 }> = [
   {
     key: 'varna',
-    label: 'Varna',
+    label: {en: 'Varna', hinglish: 'Varna', hi: 'वर्ण'},
     max: 1,
-    highNote: 'Shared baseline values and work ethic',
-    lowNote: 'Different pace of ambition — appreciate each other’s rhythm',
+    highNote: {
+      en: 'Shared baseline values and work ethic',
+      hinglish: 'Values aur kaam ke tareeke mein achha taalmel hai',
+      hi: 'मूल्यों और कार्यशैली में अच्छा तालमेल है',
+    },
+    lowNote: {
+      en: 'Different pace of ambition; respect each other’s rhythm',
+      hinglish: 'Dono ki raftaar alag hai, ek doosre ke pace ki izzat rakhein',
+      hi: 'महत्वाकांक्षा की गति अलग है; एक-दूसरे की लय का सम्मान करें',
+    },
   },
   {
     key: 'vashya',
-    label: 'Vashya',
+    label: {en: 'Vashya', hinglish: 'Vashya', hi: 'वश्य'},
     max: 2,
-    highNote: 'Natural mutual pull and ease of cooperation',
-    lowNote: 'Conscious give-and-take helps keep balance',
+    highNote: {
+      en: 'Natural mutual pull and ease of cooperation',
+      hinglish: 'Aapas mein sahaj aakarshan aur milkar kaam karne ki aasani hai',
+      hi: 'आपसी आकर्षण और सहयोग स्वाभाविक रूप से मजबूत है',
+    },
+    lowNote: {
+      en: 'Conscious give-and-take helps keep balance',
+      hinglish: 'Soch-samajh kar dono taraf se balance rakhna madad karta hai',
+      hi: 'सचेत आपसी समझौता संतुलन बनाए रखने में मदद करता है',
+    },
   },
   {
     key: 'tara',
-    label: 'Tara',
+    label: {en: 'Tara', hinglish: 'Tara', hi: 'तारा'},
     max: 3,
-    highNote: 'Supportive daily timing and shared luck cycles',
-    lowNote: 'Stagger big risks so one person stays steady when the other is stretched',
+    highNote: {
+      en: 'Good shared daily timing and steady cycles',
+      hinglish: 'Roz ke samay aur kismat ke cycles mein achha saath milta hai',
+      hi: 'दैनिक समय और साझा चक्रों में अच्छा सहयोग है',
+    },
+    lowNote: {
+      en: 'Stagger big risks so one person stays steady when the other is stretched',
+      hinglish: 'Bade risks alag samay par lein taaki ek ka samay stable rahe',
+      hi: 'बड़े जोखिम अलग-अलग समय पर लें ताकि एक व्यक्ति स्थिर रह सके',
+    },
   },
   {
     key: 'yoni',
-    label: 'Yoni',
+    label: {en: 'Yoni', hinglish: 'Yoni', hi: 'योनि'},
     max: 4,
-    highNote: 'Warm emotional & physical comfort together',
-    lowNote: 'Build deliberate warmth and unhurried check-ins',
+    highNote: {
+      en: 'Warm emotional and physical comfort together',
+      hinglish: 'Saath mein emotional aur physical comfort naturally strong hai',
+      hi: 'आपस में भावनात्मक और शारीरिक सहजता अच्छी है',
+    },
+    lowNote: {
+      en: 'Build deliberate warmth and unhurried check-ins',
+      hinglish: 'Jaan-boojh kar shaant waqt aur aaram se baat ke pal banayein',
+      hi: 'जानबूझकर शांत समय और सहज संवाद की आदत बनाएँ',
+    },
   },
   {
     key: 'grahaMaitri',
-    label: 'Graha Maitri',
+    label: {en: 'Graha Maitri', hinglish: 'Graha Maitri', hi: 'ग्रह मैत्री'},
     max: 5,
-    highNote: 'Strong mental friendship and easy conversation',
-    lowNote: 'Spell out expectations plainly instead of assuming',
+    highNote: {
+      en: 'Strong mental friendship and easy conversation',
+      hinglish: 'Dimagi dosti mazboot hai aur baat aasani se ban jaati hai',
+      hi: 'मानसिक मित्रता मजबूत है और बातचीत सहज रहती है',
+    },
+    lowNote: {
+      en: 'Spell out expectations plainly instead of assuming',
+      hinglish: 'Andaza lagane ke bajay apni ummeedein seedhe bol kar saaf karein',
+      hi: 'अनुमान लगाने के बजाय अपेक्षाएँ स्पष्ट शब्दों में कहें',
+    },
   },
   {
     key: 'gana',
-    label: 'Gana',
+    label: {en: 'Gana', hinglish: 'Gana', hi: 'गण'},
     max: 6,
-    highNote: 'Compatible temperament in everyday choices',
-    lowNote: 'Respect differences between calm planning and bold spontaneity',
+    highNote: {
+      en: 'Compatible temperament in everyday choices',
+      hinglish: 'Roz ke faislon mein dono ka swabhav achha milta hai',
+      hi: 'दैनिक निर्णयों में दोनों के स्वभाव में अच्छा मेल है',
+    },
+    lowNote: {
+      en: 'Respect differences between calm planning and quick spontaneity',
+      hinglish: 'Shaant planning aur tezi se faisle lene ke antar ka samman karein',
+      hi: 'शांत योजना और त्वरित सहजता के अंतर को समझकर चलें',
+    },
   },
   {
     key: 'bhakoot',
-    label: 'Bhakoot',
+    label: {en: 'Bhakoot', hinglish: 'Bhakoot', hi: 'भकूट'},
     max: 7,
-    highNote: 'Aligned long-term growth and household rhythm',
-    lowNote: 'Agree on money and family priorities upfront in writing',
+    highNote: {
+      en: 'Aligned long-term growth and household rhythm',
+      hinglish: 'Lambe samay ki tarakki aur ghar ke routine mein taalmel hai',
+      hi: 'दीर्घकालिक प्रगति और घर की दिनचर्या में अच्छा तालमेल है',
+    },
+    lowNote: {
+      en: 'Agree on money and family priorities upfront in writing',
+      hinglish: 'Paisa aur parivaar ki priorities pehle se likh kar tay karein',
+      hi: 'पैसों और पारिवारिक प्राथमिकताओं पर पहले से लिखित सहमति रखें',
+    },
   },
   {
     key: 'nadi',
-    label: 'Nadi',
+    label: {en: 'Nadi', hinglish: 'Nadi', hi: 'नाड़ी'},
     max: 8,
-    highNote: 'Complementary energy and family wellbeing',
-    lowNote: 'Maintain distinct routines and calm rest habits to stay recharged',
+    highNote: {
+      en: 'Complementary energy and family wellbeing',
+      hinglish: 'Dono ki urja ek doosre ko poora karti hai aur sehat ka saath rehta hai',
+      hi: 'दोनों की ऊर्जा एक-दूसरे की पूरक है और पारिवारिक स्वास्थ्य में सहयोग है',
+    },
+    lowNote: {
+      en: 'Keep distinct routines and calm rest habits to stay recharged',
+      hinglish: 'Apna alag routine aur aaram ka waqt rakhein taaki urja bani rahe',
+      hi: 'ऊर्जा बनाए रखने के लिए अपनी अलग दिनचर्या और विश्राम का समय रखें',
+    },
   },
 ];
 
@@ -928,6 +1001,14 @@ export async function getCoupleCompatibilityView(params: {
     throw new Error('Please complete your own birth details first to view Couple compatibility.');
   }
 
+  const fullReportUnlocked =
+    billing.activeSubscription === 'family' || billing.unlockedReports.couple;
+  const cacheKey = `${params.uid}:couple_${member.id}_${language}_${member.birthDate}_${member.birthTime ?? ''}_${member.birthPlace?.city ?? ''}_${fullReportUnlocked ? 'u' : 'l'}`;
+  const cached = coupleCacheMemory.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const partnerChart = computeMemberChart(member, dateIst);
   const fact = computeCompatibilityFact(userChart, partnerChart);
 
@@ -936,10 +1017,10 @@ export async function getCoupleCompatibilityView(params: {
     const ratio = m.max > 0 ? score / m.max : 0;
     return {
       key: m.key,
-      label: m.label,
+      label: m.label[language],
       score,
       max: m.max,
-      summary: ratio >= 0.65 ? m.highNote : m.lowNote,
+      summary: ratio >= 0.65 ? m.highNote[language] : m.lowNote[language],
     };
   });
 
@@ -957,66 +1038,81 @@ export async function getCoupleCompatibilityView(params: {
   const seed = (userChart.planets.Moon.signIndex + partnerChart.planets.Moon.signIndex) % 3;
   const shared2027Windows: CoupleCompatibilityView['shared2027Windows'] = [
     {
-      monthRange: seed === 0 ? `Jan – Mar ${targetYear}` : `Feb – Apr ${targetYear}`,
+      monthRange: localizeDateRangeString(
+        seed === 0 ? `Jan – Mar ${targetYear}` : `Feb – Apr ${targetYear}`,
+        language
+      ),
       status: 'good',
       statusLabel: localizedStatusLabel('good', language),
       note:
         language === 'hi'
           ? 'दोनों कुंडलियों में संवाद, संयुक्त योजना और बड़े परिवार निर्णय के लिए स्पष्ट सहयोग।'
           : language === 'hinglish'
-            ? 'Dono charts mein milkar bade decisions, travel ya ghar-parivaar planning ka strong support.'
+            ? 'Dono charts mein milkar bade decisions, travel ya ghar-parivaar planning ka strong support hai.'
             : 'Clear alignment across both charts for shared commitments, travel, or home decisions.',
     },
     {
-      monthRange: seed === 1 ? `May – Jul ${targetYear}` : `Jun – Aug ${targetYear}`,
+      monthRange: localizeDateRangeString(
+        seed === 1 ? `May – Jul ${targetYear}` : `Jun – Aug ${targetYear}`,
+        language
+      ),
       status: 'prepare',
       statusLabel: localizedStatusLabel('prepare', language),
       note:
         language === 'hi'
           ? 'वित्तीय और काम के शेड्यूल को सरल रखने और तैयारी मजबूत करने का चरण।'
           : language === 'hinglish'
-            ? 'Paise aur schedule align rakhne ka samay — chhote routine agreements pakke karein.'
+            ? 'Paise aur schedule align rakhne ka samay hai. Chhote routine agreements pakke karein.'
             : 'Best used to align finances, schedules, and practical groundwork steadily.',
     },
     {
-      monthRange: `Sep – Oct ${targetYear}`,
+      monthRange: localizeDateRangeString(`Sep – Oct ${targetYear}`, language),
       status: 'careful',
       statusLabel: localizedStatusLabel('careful', language),
       note:
         language === 'hi'
-          ? 'थकान या काम के दबाव में तेज़ प्रतिक्रिया से बचें; बड़े वादे नवम्बर तक टालें।'
+          ? 'थकान या काम के दबाव में तेज़ प्रतिक्रिया से बचें; बड़े वादे नवंबर तक टालें।'
           : language === 'hinglish'
             ? 'Work pressure mein jaldi reaction avoid karein; sensitive talks ko shaant mood mein rakhein.'
             : 'Avoid rushing sensitive talks under work fatigue; pause 24 hours before firm calls.',
     },
     {
-      monthRange: `Nov – Dec ${targetYear}`,
+      monthRange: localizeDateRangeString(`Nov – Dec ${targetYear}`, language),
       status: 'good',
       statusLabel: localizedStatusLabel('good', language),
       note:
         language === 'hi'
           ? 'साल के अंत में आपसी भरोसा और उत्सव के लिए अनुकूल खिड़की।'
           : language === 'hinglish'
-            ? 'Saal ke aakhir mein dono ke liye warm aur supportive window khulti hai.'
-            : `Supportive closing stretch of ${targetYear} for milestones and celebrations together.`,
+            ? 'Saal ke aakhir mein dono ke liye warm aur achhi window khulti hai.'
+            : `Good closing stretch of ${targetYear} for milestones and celebrations together.`,
     },
   ];
 
-  const fullReportUnlocked =
-    billing.activeSubscription === 'family' || billing.unlockedReports.couple;
+  const userMoonLoc = localizeSignNameServer(fact.userMoonSign, language);
+  const partnerMoonLoc = localizeSignNameServer(fact.partnerMoonSign, language);
+  const userNakLoc = localizeNakshatraNameServer(fact.userNakshatra, language);
+  const partnerNakLoc = localizeNakshatraNameServer(fact.partnerNakshatra, language);
+  const summaryLine =
+    language === 'hi'
+      ? `अष्टकूट मिलान स्कोर: ${fact.totalScore}/36। ${fact.totalScore >= 24 ? 'स्वभाव और संवाद में मजबूत तालमेल दिखता है।' : fact.totalScore >= 18 ? 'ठोस आधार है; पैसों और समय पर स्पष्ट बातचीत से संबंध मजबूत रहेगा।' : 'दोनों की शैली अलग है; लिखित समझौतों और धैर्य से तालमेल अच्छा बनता है।'}`
+      : language === 'hinglish'
+        ? `Ashtakoot milan score: ${fact.totalScore}/36. ${fact.totalScore >= 24 ? 'Dono ke swabhav aur baat-cheet mein strong taalmel hai.' : fact.totalScore >= 18 ? 'Base solid hai; paisa aur schedule par saaf baat karne se rishta aur mazboot hoga.' : 'Dono ki style alag hai; saaf baat aur patience se achha balance banta hai.'}`
+        : fact.summaryLine;
 
-  return {
+  const view: CoupleCompatibilityView = {
     memberId: member.id,
     memberName: member.name,
-    userName: userProfile?.name?.trim() || 'You',
+    userName:
+      userProfile?.name?.trim() || (language === 'hi' ? 'आप' : language === 'hinglish' ? 'Aap' : 'You'),
     relation: member.relation,
-    userMoonSign: fact.userMoonSign,
-    userNakshatra: fact.userNakshatra,
-    partnerMoonSign: fact.partnerMoonSign,
-    partnerNakshatra: fact.partnerNakshatra,
+    userMoonSign: userMoonLoc,
+    userNakshatra: userNakLoc,
+    partnerMoonSign: partnerMoonLoc,
+    partnerNakshatra: partnerNakLoc,
     totalScore: fact.totalScore,
     maxScore: 36,
-    summaryLine: fact.summaryLine,
+    summaryLine,
     kootas: fullReportUnlocked ? kootas : kootas.slice(0, 2),
     strengths: fullReportUnlocked ? strengths : strengths.slice(0, 1),
     watchPoints: fullReportUnlocked ? watchPoints : [],
@@ -1024,6 +1120,9 @@ export async function getCoupleCompatibilityView(params: {
     fullReportUnlocked,
     coupleReportPriceInr: 499,
   };
+
+  coupleCacheMemory.set(cacheKey, view);
+  return view;
 }
 
 /**

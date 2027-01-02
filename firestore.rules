@@ -1755,6 +1755,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /otpMetricsDaily/{dateIst} {
+      allow read, write: if false;
+    }
+
     // ---- Razorpay Payments & Webhook Deduplication (Admin SDK writes only) ----
     match /purchases/{purchaseId} {
       allow get: if isValidId(purchaseId) && (isOwner(resource.data.uid) || isGuide() || isAdmin());
@@ -1773,6 +1777,11 @@ service cloud.firestore {
     }
 
     match /webhookEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    // ---- Privacy Erasure Audit Logs (Server Admin SDK writes only; no plain PII) ----
+    match /privacyRequests/{requestId} {
       allow read, write: if false;
     }
   }

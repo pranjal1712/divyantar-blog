@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {getAppCopy} from '../../lib/i18n';
 import {useAppStore} from '../../store/useAppStore';
 import type {
   PricingConfigResponse,
@@ -12,57 +13,78 @@ function getPlacementHeading(
   dailyLimit: number,
   language: 'en' | 'hinglish' | 'hi'
 ): {title: string; subtitle: string} {
-  const isHi = language === 'hi';
+  if (language === 'hi') {
+    switch (placement) {
+      case 'ask_quota_3':
+        return {
+          title: 'आगे के सवाल पूछें',
+          subtitle: `आपने आज के ${dailyLimit} सवाल पूछ लिए हैं। आगे पूछने के लिए Plus चुनें।`,
+        };
+      case 'disha_week_2':
+        return {
+          title: 'पूरे 90 दिन की दिशा देखें',
+          subtitle: 'सप्ताह 2 से 12 के सभी समय, तारीख़ें और अगले कदम पढ़ें।',
+        };
+      case 'detailed_report':
+        return {
+          title: 'पूरी रिपोर्ट पढ़ें',
+          subtitle: 'आपकी जन्म कुंडली के अनुसार पूरा समय विवरण और व्यावहारिक कदम पढ़ें।',
+        };
+      case 'guide_call':
+        return {
+          title: 'गाइड से निजी कॉल बुक करें',
+          subtitle: 'अपने समय और अगले कदम पर 1-ऑन-1 सीधी बातचीत करें।',
+        };
+    }
+  }
+  if (language === 'hinglish') {
+    switch (placement) {
+      case 'ask_quota_3':
+        return {
+          title: 'Aage ke sawaal poochhein',
+          subtitle: `Aapne aaj ke ${dailyLimit} sawaal poochh liye hain. Aage jaari rakhne ke liye Plus lein.`,
+        };
+      case 'disha_week_2':
+        return {
+          title: 'Poore 90 din ki Disha dekhein',
+          subtitle: 'Hafte 2 se 12 tak ke sabhi timing windows, dates aur agle kadam dekhein.',
+        };
+      case 'detailed_report':
+        return {
+          title: 'Poori report padhein',
+          subtitle: 'Aapki kundli ke hisaab se poora timing breakdown aur practical options padhein.',
+        };
+      case 'guide_call':
+        return {
+          title: 'Guide se private call book karein',
+          subtitle: 'Apne samay aur agle kadam par 1-on-1 seedhi baat karein.',
+        };
+    }
+  }
   switch (placement) {
     case 'ask_quota_3':
-      return isHi
-        ? {
-            title: 'असीमित प्रश्नों के साथ आगे बढ़ें',
-            subtitle: `आपने आज के ${dailyLimit} प्रश्न पूछ लिए हैं। आगे जारी रखने के लिए Disha Plus खोलें।`,
-          }
-        : {
-            title: 'Continue with unlimited questions',
-            subtitle: `You have used your ${dailyLimit} questions for today. Unlock Disha Plus to keep going.`,
-          };
+      return {
+        title: 'Keep asking questions',
+        subtitle: `You have used your ${dailyLimit} questions for today. Get Plus to keep going.`,
+      };
     case 'disha_week_2':
-      return isHi
-        ? {
-            title: 'अपनी पूरी 90 दिन की दिशा खोलें',
-            subtitle: 'सप्ताह 2–12 के सभी समय चक्र, तिथियाँ और शांत कदम देखें।',
-          }
-        : {
-            title: 'Unlock your full 90-day Disha',
-            subtitle: 'See Weeks 2–12 with every timing window, date range, and weekly step.',
-          };
+      return {
+        title: 'See your full 90-day Disha',
+        subtitle: 'Read Weeks 2 to 12 with every timing window, date range, and weekly step.',
+      };
     case 'detailed_report':
-      return isHi
-        ? {
-            title: 'अपनी पूरी विस्तृत रिपोर्ट खोलें',
-            subtitle: 'अपनी कुंडली से तैयार समय विश्लेषण और व्यावहारिक विकल्प पढ़ें।',
-          }
-        : {
-            title: 'Unlock your full detailed plan',
-            subtitle: 'Read your full timing breakdown and practical options prepared by Divyantar from your chart.',
-          };
+      return {
+        title: 'Read your full report',
+        subtitle: 'See the full timing breakdown and practical options prepared from your chart.',
+      };
     case 'guide_call':
-      return isHi
-        ? {
-            title: 'निजी गाइड कॉल बुक करें',
-            subtitle: 'अपने समय और अगले कदम पर 1-ऑन-1 शांत बातचीत करें।',
-          }
-        : {
-            title: 'Book a private Guide call',
-            subtitle: 'Talk through your timing windows and next step 1-on-1 with a Divyantar guide.',
-          };
+      return {
+        title: 'Book a private Guide call',
+        subtitle: 'Talk through your timing windows and next step 1-on-1 with a Divyantar guide.',
+      };
   }
 }
 
-/**
- * Config-driven Pricing Placement Test sheet (Phase 3).
- * Prices, names, and feature bullets come strictly from Firestore `pricing` config
- * fetched via /api/pricing/config — zero hardcoded prices in UI.
- * Never charges real money; both Unlock and Not now continue the user's flow cleanly.
- */
 export interface PricingTestSheetProps {
   overrideActive?: {placement: PricingPlacementKey; openedAt: number} | null;
   overrideConfig?: PricingConfigResponse | null;
@@ -79,6 +101,8 @@ export const PricingTestSheet: React.FC<PricingTestSheetProps> = ({
     logPaywallPlanSelect,
   } = useAppStore();
 
+  const lang = state.language ?? 'en';
+  const copy = getAppCopy(lang);
   const active = overrideActive !== undefined ? overrideActive : state.activePaywall;
   const config = overrideConfig !== undefined ? overrideConfig : state.pricingConfig;
   const [selectedPlanKey, setSelectedPlanKey] = useState<PricingPlanKey | null>(null);
@@ -119,7 +143,7 @@ export const PricingTestSheet: React.FC<PricingTestSheetProps> = ({
   if (!active || !config || !activePlan) return null;
 
   const dailyLimit = config.askSoftPaywallAfter ?? state.askState?.dailyLimit ?? 25;
-  const copy = getPlacementHeading(active.placement, dailyLimit, state.language);
+  const heading = getPlacementHeading(active.placement, dailyLimit, lang);
 
   const handleSelectPlan = (plan: PricingPlanConfig) => {
     setSelectedPlanKey(plan.planKey);
@@ -131,7 +155,7 @@ export const PricingTestSheet: React.FC<PricingTestSheetProps> = ({
     setSubmitting(true);
     const elapsedMs = Math.max(0, Date.now() - openedAtRef.current);
     const badge = await confirmTestUnlock(activePlan, elapsedMs);
-    setUnlockedMessage(badge && !/test/i.test(badge) ? badge : 'Unlocked');
+    setUnlockedMessage(badge && !/test/i.test(badge) ? badge : copy.unlocked);
     setSubmitting(false);
   };
 
@@ -141,11 +165,19 @@ export const PricingTestSheet: React.FC<PricingTestSheetProps> = ({
     dismissPaywall(activePlan, elapsedMs);
   };
 
+  const payButtonLabel = submitting
+    ? copy.plansUnlocking
+    : lang === 'hi'
+      ? `${activePlan.name} खोलें · ${activePlan.priceLabel}`
+      : lang === 'hinglish'
+        ? `${activePlan.name} unlock karein · ${activePlan.priceLabel}`
+        : `Unlock ${activePlan.name} · ${activePlan.priceLabel}`;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={copy.title}
+      aria-label={heading.title}
       data-testid="pricing-test-sheet"
       style={{
         position: 'fixed',
@@ -196,14 +228,13 @@ export const PricingTestSheet: React.FC<PricingTestSheetProps> = ({
               color: 'var(--ink)',
             }}
           >
-            {copy.title}
+            {heading.title}
           </h2>
           <p className="cs" style={{marginTop: '4px'}}>
-            {copy.subtitle}
+            {heading.subtitle}
           </p>
         </div>
 
-        {/* Plan selector if multiple plans map to this placement */}
         {placementPlans.length > 1 && (
           <div style={{display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px'}}>
             {placementPlans.map((plan) => {
@@ -236,7 +267,6 @@ export const PricingTestSheet: React.FC<PricingTestSheetProps> = ({
           </div>
         )}
 
-        {/* Selected Plan Details (100% config-driven) */}
         <div
           style={{
             padding: '14px',
@@ -302,7 +332,7 @@ export const PricingTestSheet: React.FC<PricingTestSheetProps> = ({
               style={{minHeight: '48px'}}
               onClick={() => void handleUnlock()}
             >
-              {submitting ? 'Unlocking…' : `Unlock ${activePlan.name} · ${activePlan.priceLabel}`}
+              {payButtonLabel}
             </button>
             <button
               type="button"
@@ -312,7 +342,7 @@ export const PricingTestSheet: React.FC<PricingTestSheetProps> = ({
               style={{minHeight: '44px'}}
               onClick={handleDismiss}
             >
-              {state.language === 'hi' ? 'अभी नहीं' : 'Not now'}
+              {copy.notNow}
             </button>
           </div>
         )}

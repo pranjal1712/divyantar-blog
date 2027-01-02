@@ -111,7 +111,7 @@ const TestersInner: React.FC<{user: User | null}> = ({user}) => {
       {/* CSV Export Bar */}
       <div className="bg-white border border-[#E5DCCB] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#8A8075]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#5C5348]">
             Export cohort data
           </p>
           <p className="text-xs text-[#6B6258] mt-0.5">
@@ -250,7 +250,7 @@ const TestersInner: React.FC<{user: User | null}> = ({user}) => {
                       <div className="text-[11px] text-[#6B6258] tabular-nums">
                         {row.phone || 'No phone'}
                       </div>
-                      {row.city && <div className="text-[11px] text-[#8A8075]">{row.city}</div>}
+                      {row.city && <div className="text-[11px] text-[#5C5348]">{row.city}</div>}
                     </td>
 
                     <td className="py-3 px-3">
@@ -264,24 +264,24 @@ const TestersInner: React.FC<{user: User | null}> = ({user}) => {
 
                     <td className="py-3 px-3 space-y-1">
                       <div>
-                        <span className="text-[#786E62]">Intake: </span>
+                        <span className="text-[#5C5348]">Intake: </span>
                         <span
                           className={
                             row.intakeFilled
                               ? 'font-semibold text-emerald-700'
-                              : 'text-[#8A8075]'
+                              : 'text-[#5C5348]'
                           }
                         >
                           {row.intakeFilled ? 'Yes' : 'No'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#786E62]">Report: </span>
+                        <span className="text-[#5C5348]">Report: </span>
                         <span
                           className={
                             row.reportOpened
                               ? 'font-semibold text-emerald-700'
-                              : 'text-[#8A8075]'
+                              : 'text-[#5C5348]'
                           }
                         >
                           {row.reportOpened ? 'Opened' : 'Pending'}
@@ -291,7 +291,7 @@ const TestersInner: React.FC<{user: User | null}> = ({user}) => {
 
                     <td className="py-3 px-3 max-w-[260px]">
                       {row.sectionRatings.length === 0 ? (
-                        <span className="text-[#8A8075]">No ratings yet</span>
+                        <span className="text-[#5C5348]">No ratings yet</span>
                       ) : (
                         <div className="space-y-1">
                           <div className="flex flex-wrap gap-1">
@@ -344,7 +344,7 @@ const TestersInner: React.FC<{user: User | null}> = ({user}) => {
                           {row.guideCallStatus ?? 'requested'}
                         </span>
                       ) : (
-                        <span className="text-[#8A8075]">No</span>
+                        <span className="text-[#5C5348]">No</span>
                       )}
                     </td>
 

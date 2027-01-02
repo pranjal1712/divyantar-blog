@@ -25,8 +25,8 @@ const HELP_INTENTS: Array<{key: HelpIntentKey; label: string; hint: string}> = [
   },
   {
     key: 'just_clarity',
-    label: 'I just need some clarity',
-    hint: 'Start gently with today’s timing and calm guidance',
+    label: 'I just want to know where I stand',
+    hint: 'Start with today’s timing and a simple next step',
   },
 ];
 

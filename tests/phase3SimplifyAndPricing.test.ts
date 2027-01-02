@@ -254,7 +254,7 @@ describe('Phase 3 – Simplify UX + Config-Driven Pricing Placement Test', () =>
     );
     expect(sheetSrc).not.toContain('₹');
     expect(sheetSrc).not.toContain('Test mode – no charge');
-    expect(sheetSrc).toContain('Not now');
+    expect(sheetSrc).toContain('copy.notNow');
     expect(sheetSrc).toContain('plan.priceLabel');
   });
 
@@ -427,7 +427,7 @@ describe('Phase 3 – Simplify UX + Config-Driven Pricing Placement Test', () =>
       const html = renderToString(
         React.createElement(
           AppStoreProvider,
-          null,
+          {initialLanguage: 'en'},
           React.createElement(PricingTestSheet, {
             overrideActive: {placement: item.placement, openedAt: Date.now()},
             overrideConfig: testerConfig,
@@ -451,8 +451,8 @@ describe('Phase 3 – Simplify UX + Config-Driven Pricing Placement Test', () =>
   });
 
   it('7) App shell, WelcomeScreen, HomeTab, and all main tabs render cleanly without runtime errors', () => {
-    const appHtml = renderToString(React.createElement(App));
-    expect(appHtml).toContain('class="app"');
+    const appHtml = renderToString(React.createElement(App, {initialPathname: '/'}));
+    expect(appHtml).toContain('public-landing-page');
 
     const screensAndTabs = [
       {name: 'WelcomeScreen', element: React.createElement(WelcomeScreen), marker: 'Divyantar'},
@@ -464,7 +464,9 @@ describe('Phase 3 – Simplify UX + Config-Driven Pricing Placement Test', () =>
     ];
 
     for (const view of screensAndTabs) {
-      const html = renderToString(React.createElement(AppStoreProvider, null, view.element));
+      const html = renderToString(
+        React.createElement(AppStoreProvider, {initialLanguage: 'en'}, view.element)
+      );
       expect(html.length, `${view.name} should render non-empty HTML`).toBeGreaterThan(40);
       expect(html.toLowerCase()).toContain(view.marker.toLowerCase());
     }

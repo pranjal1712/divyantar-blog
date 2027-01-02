@@ -27,6 +27,9 @@ export interface EntitlementRecord {
   uid: string;
   clarityPack: boolean;
   guideCallIncluded: boolean;
+  guideCallConsumed?: boolean;
+  guideCallConsumedAt?: string | null;
+  guideCallRequestId?: string | null;
   product: ClarityProductKey;
   activeOrderId: string;
   mode: 'FREE' | 'TEST' | 'LIVE';

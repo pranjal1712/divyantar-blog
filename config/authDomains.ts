@@ -6,6 +6,12 @@
 
 const LOCAL_DEV_DOMAINS = ['localhost', '127.0.0.1'] as const;
 
+export const DEFAULT_EXPECTED_AUTH_DOMAINS = [
+  'divyantar.com',
+  'www.divyantar.com',
+  'divyantar.ai.studio',
+] as const;
+
 export function normalizeAuthDomain(raw: string): string {
   const trimmed = (raw || '').trim().toLowerCase();
   if (!trimmed) return '';
@@ -26,6 +32,9 @@ export function parseAllowedAuthDomains(
   const normalizedDefault = normalizeAuthDomain(defaultAuthDomain);
   if (normalizedDefault) {
     domains.add(normalizedDefault);
+  }
+  for (const expected of DEFAULT_EXPECTED_AUTH_DOMAINS) {
+    domains.add(expected);
   }
   for (const local of LOCAL_DEV_DOMAINS) {
     domains.add(local);

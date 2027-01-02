@@ -352,12 +352,12 @@ const EVERGREEN_COMPOSER_STARTERS: Record<PillarKey, Record<LanguageCode, string
   kama: {
     en: [
       'When is the calmest window ahead for an important relationship talk?',
-      'What helps build steadier warmth and clarity in my closest relationship?',
+      'What helps build steadier warmth and trust in my closest relationship?',
       'Which upcoming weeks call for extra patience in personal conversations?',
     ],
     hinglish: [
       'Rishte mein zaroori aur khuli baat karne ka sabse shaant samay kab hai?',
-      'Apne kareebi rishte mein clarity aur warmth kaise aur strong karun?',
+      'Apne kareebi rishte mein bharosa aur apnapan kaise aur strong karun?',
       'Aane wale kin hafton mein personal conversations mein zyada patience rakhna chahiye?',
     ],
     hi: [
@@ -385,17 +385,17 @@ const EVERGREEN_COMPOSER_STARTERS: Record<PillarKey, Record<LanguageCode, string
   },
   moksha: {
     en: [
-      'When does mental clarity feel steadier over the next few months?',
+      'When does my mind feel steadier over the next few months?',
       'How can I keep family and home priorities calm right now?',
       'What single habit will lower day-to-day stress most in this phase?',
     ],
     hinglish: [
-      'Agle kuch mahinon mein mental clarity aur shaanti kab zyada steady lagegi?',
+      'Agle kuch mahinon mein mann kab zyada shaant aur steady lagega?',
       'Ghar aur parivaar ki priorities ko abhi bina stress ke kaise balance karun?',
       'Is phase mein roz ka mental load kam karne ke liye kaunsa chhota badlaav best rahega?',
     ],
     hi: [
-      'अगले कुछ महीनों में मानसिक स्पष्टता और शांति कब अधिक स्थिर रहेगी?',
+      'अगले कुछ महीनों में मानसिक शांति और स्थिरता कब अधिक रहेगी?',
       'घर और परिवार की प्राथमिकताओं को अभी शांत भाव से कैसे संतुलित करूँ?',
       'इस दौर में रोज़ का तनाव कम करने के लिए कौन सा छोटा बदलाव सबसे सहायक रहेगा?',
     ],

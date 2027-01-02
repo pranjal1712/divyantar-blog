@@ -1,6 +1,7 @@
 import React, {useEffect} from 'react';
-import {useAppStore} from '../../store/useAppStore';
+import {formatTemplate, getAppCopy} from '../../lib/i18n';
 import {getPillarDisplayName} from '../../lib/pillars';
+import {useAppStore} from '../../store/useAppStore';
 import {
   AreaIcon,
   DecisionCheckIcon,
@@ -11,15 +12,17 @@ import {
 
 export const ReportPreviewOverlay: React.FC = () => {
   const {state, closeOverlay, loadReportPreview, openPaywallPlacement} = useAppStore();
-  const isHi = state.language === 'hi';
+  const lang = state.language ?? 'en';
+  const copy = getAppCopy(lang);
   const area = state.activeHomeTab || state.primaryFocus || 'dharma';
-  const areaLabel = getPillarDisplayName(area, state.language);
+  const areaLabel = getPillarDisplayName(area, lang);
 
   useEffect(() => {
     void loadReportPreview();
-  }, [loadReportPreview]);
+  }, [loadReportPreview, lang]);
 
   const preview = state.reportPreview;
+  const priceLabel = preview?.priceConfig?.reportLabel ?? '₹499';
 
   const iconForKey = (key: string) => {
     switch (key) {
@@ -37,12 +40,12 @@ export const ReportPreviewOverlay: React.FC = () => {
   return (
     <div className="ov ns-screen-enter" data-testid="v2-report-preview-overlay" role="dialog" aria-modal="true">
       <div className="ovtop" style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px'}}>
-        <button type="button" className="back dv-back-btn" data-testid="report-preview-back-btn" onClick={closeOverlay} aria-label={isHi ? 'वापस' : 'Back'}>
+        <button type="button" className="back dv-back-btn" data-testid="report-preview-back-btn" onClick={closeOverlay} aria-label={copy.back}>
           <span aria-hidden="true">←</span>
-          <span>{isHi ? 'वापस' : 'Back'}</span>
+          <span>{copy.back}</span>
         </button>
         <b style={{fontFamily: 'var(--serif)', fontSize: '16px'}}>
-          {isHi ? 'व्यक्तिगत 90-दिवसीय रिपोर्ट' : 'Your Personal Timing Report'}
+          {copy.previewOverlayTitle}
         </b>
         <span className="v2-area-badge" data-testid="v2-non-tappable-area-badge">
           <AreaIcon area={area} size={13} />
@@ -53,14 +56,14 @@ export const ReportPreviewOverlay: React.FC = () => {
       <div className="ov-bd" style={{display: 'flex', flexDirection: 'column', gap: '14px'}}>
         {state.reportPreviewLoading && !preview ? (
           <div className="v2-card" style={{padding: '20px', textAlign: 'center', color: 'var(--mut)'}}>
-            {isHi ? 'आपके चार्ट से नमूना तैयार हो रहा है…' : 'Computing your live chart sample…'}
+            {copy.previewComputing}
           </div>
         ) : (
           <>
             {/* Icon grid of report sections */}
             <div className="v2-card" data-testid="v2-report-whats-inside">
               <div style={{fontSize: '11.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--mut)', marginBottom: '10px'}}>
-                {isHi ? 'इस रिपोर्ट में क्या है' : 'What is inside'}
+                {copy.previewWhatsInside}
               </div>
               <div style={{display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px'}}>
                 {(preview?.whatsInside ?? []).map((item, idx) => (
@@ -87,7 +90,7 @@ export const ReportPreviewOverlay: React.FC = () => {
               </div>
             </div>
 
-            {/* ONE Real Unlocked Sample Section computed from the user's chart */}
+            {/* ONE Real Sample Section computed from the user's chart */}
             {preview?.sampleSection && (
               <div
                 className="v2-card"
@@ -97,7 +100,7 @@ export const ReportPreviewOverlay: React.FC = () => {
                 <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px'}}>
                   <span className="v2-signal-pill good">
                     <span className="v2-signal-dot good" />
-                    {isHi ? 'आपके चार्ट से लाइव नमूना' : 'Unlocked live sample'}
+                    {copy.previewLiveSampleBadge}
                   </span>
                 </div>
                 <h3 style={{margin: '0 0 6px', fontFamily: 'var(--serif)', fontSize: '16px', color: 'var(--ink)'}}>
@@ -129,15 +132,15 @@ export const ReportPreviewOverlay: React.FC = () => {
               </div>
             )}
 
-            {/* Config-driven single honest price — zero fake strikethrough */}
+            {/* Config-driven single honest price */}
             <div className="v2-card" style={{display: 'grid', gap: '10px'}}>
               <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'baseline'}}>
                 <div>
                   <div style={{fontSize: '14px', fontWeight: 700, color: 'var(--ink)'}}>
-                    {isHi ? 'पूर्ण व्यक्तिगत रिपोर्ट' : 'Full Personal Report'}
+                    {copy.previewFullReportTitle}
                   </div>
                   <div style={{fontSize: '12px', color: 'var(--mut)'}}>
-                    {isHi ? 'एक बार भुगतान · कोई छिपा शुल्क नहीं' : 'One-time · clear pricing'}
+                    {copy.previewOneTimeNote}
                   </div>
                 </div>
                 <div
@@ -145,7 +148,7 @@ export const ReportPreviewOverlay: React.FC = () => {
                   className="tnum"
                   style={{fontFamily: 'var(--serif)', fontSize: '22px', fontWeight: 700, color: 'var(--ink)'}}
                 >
-                  {preview?.priceConfig?.reportLabel ?? '₹499'}
+                  {priceLabel}
                 </div>
               </div>
 
@@ -156,9 +159,7 @@ export const ReportPreviewOverlay: React.FC = () => {
                 className="btn primary"
                 style={{width: '100%'}}
               >
-                {isHi
-                  ? `${preview?.priceConfig?.reportLabel ?? '₹499'} में पूरी रिपोर्ट खोलें`
-                  : `Unlock full report · ${preview?.priceConfig?.reportLabel ?? '₹499'}`}
+                {formatTemplate(copy.previewUnlockBtn, {price: priceLabel})}
               </button>
             </div>
           </>

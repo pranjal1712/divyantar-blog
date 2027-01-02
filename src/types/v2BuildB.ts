@@ -231,6 +231,7 @@ export type RazorpayLaunchProductId =
   | 'pack_10'
   | 'report_yearly'
   | 'report_couple'
+  | 'session_astrologer'
   | 'sub_plus'
   | 'sub_family'
   | 'addon_extra_member';
@@ -300,6 +301,7 @@ export interface ClientPurchaseSummary {
   razorpayPaymentId: string | null;
   razorpayRefundId: string | null;
   razorpaySubscriptionId?: string | null;
+  callRequestId?: string | null;
   kind?: 'one_time' | 'subscription';
   mode: 'test' | 'live';
   createdAt: string;

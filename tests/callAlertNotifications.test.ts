@@ -174,8 +174,22 @@ describe('Astrologer call alert emails & console admin access', () => {
     expect(content.html).toContain('https://divyantar.com/console/calls?callId=call_test_123');
   });
 
+  async function seedEntitledCall(uid: string): Promise<void> {
+    await getAdminDb().collection('entitlements').doc(uid).set({
+      uid,
+      clarityPackUnlocked: true,
+      guideCallIncluded: true,
+      product: 'clarity_pack_call',
+      mode: 'LIVE',
+      activeOrderId: `ord_${uid}`,
+      unlockedAt: '2027-01-01T00:00:00.000Z',
+      updatedAt: '2027-01-01T00:00:00.000Z',
+    });
+  }
+
   it('writes Firestore `mail` doc (Trigger Email format) when RESEND_API_KEY is not set', async () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    await seedEntitledCall('u_call_mail_1');
 
     const {callRequest} = await createCallRequest({
       uid: 'u_call_mail_1',
@@ -187,6 +201,14 @@ describe('Astrologer call alert emails & console admin access', () => {
       ],
       language: 'English',
       question: 'Career direction for the coming year',
+      birthDetails: {
+        name: 'Neha Verma',
+        dob: '1994-06-15',
+        tob: '10:30',
+        timeUnknown: false,
+        pob: 'Jaipur, Rajasthan',
+        gender: 'female',
+      },
     });
 
     const db = getAdminDb();
@@ -234,6 +256,7 @@ describe('Astrologer call alert emails & console admin access', () => {
       });
     }) as typeof fetch);
 
+    await seedEntitledCall('u_call_resend_1');
     const {callRequest} = await createCallRequest({
       uid: 'u_call_resend_1',
       userName: 'Rohan Mehta',
@@ -244,6 +267,14 @@ describe('Astrologer call alert emails & console admin access', () => {
       ],
       language: 'Hindi',
       question: 'Marriage timing in 2027',
+      birthDetails: {
+        name: 'Rohan Mehta',
+        dob: '1993-02-11',
+        tob: '06:45',
+        timeUnknown: false,
+        pob: 'Ahmedabad, Gujarat',
+        gender: 'male',
+      },
     });
 
     expect(capturedUrl).toBe('https://api.resend.com/emails');
@@ -277,6 +308,7 @@ describe('Astrologer call alert emails & console admin access', () => {
       return new Response(JSON.stringify({message: 'upstream down'}), {status: 500});
     }) as typeof fetch);
 
+    await seedEntitledCall('u_call_fail_500');
     const first = await createCallRequest({
       uid: 'u_call_fail_500',
       userName: 'Priya',
@@ -287,6 +319,13 @@ describe('Astrologer call alert emails & console admin access', () => {
       ],
       language: 'English',
       question: 'Business launch timing',
+      birthDetails: {
+        name: 'Priya',
+        dob: '1991-11-28',
+        tob: '',
+        timeUnknown: true,
+        pob: 'Bengaluru, Karnataka',
+      },
     });
     expect(first.callRequest.status).toBe('requested');
 
@@ -299,6 +338,7 @@ describe('Astrologer call alert emails & console admin access', () => {
       throw new Error('ECONNRESET');
     }) as typeof fetch);
 
+    await seedEntitledCall('u_call_fail_net');
     const second = await createCallRequest({
       uid: 'u_call_fail_net',
       userName: 'Kabir',
@@ -309,6 +349,13 @@ describe('Astrologer call alert emails & console admin access', () => {
       ],
       language: 'Hinglish',
       question: 'Job change question',
+      birthDetails: {
+        name: 'Kabir',
+        dob: '1995-07-09',
+        tob: '14:20',
+        timeUnknown: false,
+        pob: 'Pune, Maharashtra',
+      },
     });
     expect(second.callRequest.status).toBe('requested');
     const saved2 = await db.collection('callRequests').doc(second.callRequest.id).get();
@@ -334,6 +381,7 @@ describe('Astrologer call alert emails & console admin access', () => {
     });
 
     // Seed one call request so GET /api/console/calls returns data
+    await seedEntitledCall('u_console_seed');
     await createCallRequest({
       uid: 'u_console_seed',
       userName: 'Meera',
@@ -344,6 +392,13 @@ describe('Astrologer call alert emails & console admin access', () => {
       ],
       language: 'English',
       question: 'Timing for relocating abroad',
+      birthDetails: {
+        name: 'Meera',
+        dob: '1992-04-03',
+        tob: '08:10',
+        timeUnknown: false,
+        pob: 'Chennai, Tamil Nadu',
+      },
     });
 
     // 1. Akanksha -> owner, allowed + provisioned in `admins` collection

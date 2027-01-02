@@ -984,7 +984,7 @@ const HERO_12M_TEMPLATE: HeroMonthTemplate[] = [
   {score: 54, status: 'Prepare', note: 'Quiet prep & shortlisting'},
   {score: 62, status: 'Prepare', note: 'Early exploratory talks'},
   {score: 80, status: 'Supportive', note: 'Momentum opens up'},
-  {score: 91, status: 'Supportive', note: 'Peak clarity for key moves'},
+  {score: 91, status: 'Supportive', note: 'Best window for key moves'},
   {score: 42, status: 'Careful', note: 'Pause hasty jumps; settle in'},
   {score: 58, status: 'Prepare', note: 'Steady rhythm returns'},
   {score: 67, status: 'Prepare', note: 'Review gains & plan next quarter'},

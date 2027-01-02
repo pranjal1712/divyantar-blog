@@ -209,17 +209,17 @@ describe('Divyantar v3 Phase 2 — Section 9: Navigation, Back, Overflow (360/39
     expect(welcomeHtml).toContain('Hinglish');
 
     const welcomeSrc = readSrc('src/components/screens/WelcomeScreen.tsx');
-    expect(welcomeSrc).toContain('Clarity for the');
+    expect(welcomeSrc).toContain('Clear timing for the');
     expect(welcomeSrc).toContain('Your first question is free');
     expect(welcomeSrc).toContain('Private · Never sold · Delete anytime');
     expect(welcomeSrc).toContain('Already with us? Log in');
 
-    // Home & Reports share localized getDayVerdictLabel: Good / Steady / Careful in EN
-    expect(getDayVerdictLabel('good', 'en')).toBe('Good');
-    expect(getDayVerdictLabel('prepare', 'en')).toBe('Steady');
-    expect(getDayVerdictLabel('careful', 'en')).toBe('Careful');
+    // Home & Reports share localized getDayVerdictLabel: Good time / Prepare / Be careful in EN
+    expect(getDayVerdictLabel('good', 'en')).toBe('Good time');
+    expect(getDayVerdictLabel('prepare', 'en')).toBe('Prepare');
+    expect(getDayVerdictLabel('careful', 'en')).toBe('Be careful');
     expect(getDayVerdictLabel('prepare', 'hinglish')).toBe('Taiyaari');
-    expect(getDayVerdictLabel('good', 'hi')).toBe('अच्छा');
+    expect(getDayVerdictLabel('good', 'hi')).toBe('अच्छा समय');
 
     const homeSrc = readSrc('src/components/tabs/HomeTab.tsx');
     expect(homeSrc).toContain('getDayVerdictLabel(');
@@ -230,9 +230,9 @@ describe('Divyantar v3 Phase 2 — Section 9: Navigation, Back, Overflow (360/39
 
     // Disha uses localized EN / Hinglish / HI status labels, 15-day date-range rows, and locked 90-day map
     const dishaSrc = readSrc('src/components/compass/Disha90DayTimeline.tsx');
-    expect(dishaSrc).toContain("labelEn: 'Good'");
+    expect(dishaSrc).toContain("labelEn: 'Good time'");
     expect(dishaSrc).toContain("labelEn: 'Prepare'");
-    expect(dishaSrc).toContain("labelEn: 'Careful'");
+    expect(dishaSrc).toContain("labelEn: 'Be careful'");
     expect(dishaSrc).toContain("label: 'Achha samay'");
     expect(dishaSrc).toContain("label: 'Taiyaari'");
     expect(dishaSrc).toContain("label: 'Sambhal kar'");
@@ -246,47 +246,51 @@ describe('Divyantar v3 Phase 2 — Section 9: Navigation, Back, Overflow (360/39
     expect(reportsSrc).toContain('yearly-one-line-card');
     expect(reportsSrc).toContain('yearly-at-a-glance-card');
     expect(reportsSrc).toContain('yearly-quarter-by-quarter-card');
-    expect(reportsSrc).toContain('Decision Calendar');
-    expect(reportsSrc).toContain('Theme');
-    expect(reportsSrc).toContain('Evening check-in');
-    expect(reportsSrc).toContain('Scorecard');
-    expect(reportsSrc).toContain('3 Goals');
+    expect(reportsSrc).toContain('copy.reportsDecisionCalendarHeading');
+    expect(reportsSrc).toContain('copy.reportsThemeOfYear');
+    expect(reportsSrc).toContain('copy.reportsEveningCheckInTitle');
+    expect(reportsSrc).toContain('copy.reportsScorecardByArea');
+    expect(reportsSrc).toContain('copy.reportsGoalsForMonth');
 
-    // Parivaar & Us Two: localized EN / Hinglish / HI + no pre-filled birth time + consent + spouse-only
+    // Family & Us Two: localized EN / Hinglish / HI + no pre-filled birth time + consent + spouse-only
     const familySrc = readSrc('src/components/overlays/FamilyOverlay.tsx');
-    expect(familySrc).toContain('Guna Milan — plain language');
-    expect(familySrc).toContain('Shared windows together');
-    expect(familySrc).toContain('Unlock Full Couple Report');
+    expect(familySrc).toContain('copy.familyGunaPlainHeading');
+    expect(familySrc).toContain('copy.familySharedWindowsHeading');
+    expect(familySrc).toContain('copy.familyUnlockCoupleBtn');
     expect(familySrc).toContain('checked={consent}');
     expect(familySrc).toContain('add-member-birth-time');
     expect(familySrc).toContain('isPartnerOrSpouseRelation(m.relation)');
 
     // You screen has all 9 requested entries + Help row + consistent single credit readout
-    const youHtml = renderWithStore(React.createElement(ServicesTab));
+    const youHtml = renderToString(
+      React.createElement(AppStoreProvider, {initialLanguage: 'en'}, React.createElement(ServicesTab))
+    );
     expect(youHtml).toContain('you-help-btn');
     expect(youHtml).toContain('you-credits-summary');
-    expect(youHtml).toContain('Parivaar');
+    expect(youHtml).toContain('Family');
 
     const youSrc = readSrc('src/components/tabs/ServicesTab.tsx');
     expect(youSrc).toContain('My kundli');
     expect(youSrc).toContain('Edit profile');
     expect(youSrc).toContain('Answer language');
-    expect(youSrc).toContain('Parivaar');
-    expect(youSrc).toContain('Plan & questions');
+    expect(youSrc).toContain('familyMenuRowTitle');
+    expect(youSrc).toContain('Plan and questions');
     expect(youSrc).toContain('Reminders');
     expect(youSrc).toContain('Privacy & delete data');
     expect(youSrc).toContain('Help');
   });
 
   it('5) Plans content matches launch tabs (Questions, Reports & Plans with SUBSCRIPTIONS_ENABLED=true), prices, nested extra-member add-on, and one-tap unlock return', () => {
-    const plansHtml = renderWithStore(React.createElement(PlansOverlay));
+    const plansHtml = renderToString(
+      React.createElement(AppStoreProvider, {initialLanguage: 'en'}, React.createElement(PlansOverlay))
+    );
     expect(plansHtml).toContain('plans-tab-sawaal');
     expect(plansHtml).toContain('plans-tab-reports');
     expect(plansHtml).toContain('plans-tab-parivaar');
     expect(plansHtml).toContain('Questions');
     expect(plansHtml).toContain('Reports');
     expect(plansHtml).not.toContain('Free during beta');
-    expect(plansHtml).toContain('Secure checkout via Razorpay');
+    expect(plansHtml).toContain('Paid via Razorpay');
     // Default Questions tab renders 1 = ₹99, 3 = ₹199 (Most picked), 10 = ₹499
     expect(plansHtml).toMatch(/1 (Question|Sawaal)/);
     expect(plansHtml).toContain('₹99');
@@ -298,16 +302,15 @@ describe('Divyantar v3 Phase 2 — Section 9: Navigation, Back, Overflow (360/39
 
     const plansSrc = readSrc('src/components/overlays/PlansOverlay.tsx');
     expect(plansSrc).not.toContain('Free during beta — nothing is charged');
-    expect(plansSrc).toContain('Secure checkout via Razorpay');
+    expect(plansSrc).toContain('copy.plansCheckoutNote');
     // Reports tab: Yearly ₹399, Couple ₹499, Astrologer call 30 min ₹1,000
-    expect(plansSrc).toContain("title: isHi ? 'वार्षिक रिपोर्ट' : 'Yearly', priceInr: 399");
-    expect(plansSrc).toContain("title: isHi ? 'कपल रिपोर्ट' : 'Couple', priceInr: 499");
-    expect(plansSrc).toContain("title: isHi ? 'ज्योतिषी कॉल (30 मिनट)' : 'Astrologer call (30 min)'");
-    expect(plansSrc).toContain('priceInr: 1000');
+    expect(plansSrc).toContain("{...pick('report_yearly'), priceInr: 399}");
+    expect(plansSrc).toContain("{...pick('report_couple'), priceInr: 499}");
+    expect(plansSrc).toContain("{...pick('session_astrologer'), priceInr: 1000}");
     // Plans tab: ONLY Plus ₹299/mo & Family ₹599/mo as cards; extra member nested inside Family
-    expect(plansSrc).toContain("{...pick('sub_plus'), title: 'Plus', priceInr: 299}");
-    expect(plansSrc).toContain("{...pick('sub_family'), title: 'Family', priceInr: 599}");
-    expect(plansSrc).toContain('+ ₹99/month per extra member (add-on to Family)');
+    expect(plansSrc).toContain("{...pick('sub_plus'), priceInr: 299}");
+    expect(plansSrc).toContain("{...pick('sub_family'), priceInr: 599}");
+    expect(plansSrc).toContain('copy.plansExtraMemberTitle');
     expect(plansSrc).toContain('data-testid="billing-addon-under-family"');
     // Verify planItems only contains sub_plus and sub_family (extra member is NOT a separate card)
     const planItemsBlock = plansSrc.match(/const planItems:[\s\S]*?\];/)?.[0] ?? '';

@@ -77,7 +77,28 @@ describe('Blog pages', () => {
     expect(JSON.parse(json![1])).toEqual(JSON.parse(JSON.stringify(page.data)));
   });
 
-  it('lists English posts in the sitemap and keeps Hindi out while the site does the same', async () => {
+  it('gives each post its own canonical and the same en, hi and x-default links in both languages', () => {
+    const links = (path: string) => {
+      const page = getBlogPage(path)!;
+      const html = injectSeoIntoHtml(INDEX_HTML, page.path, BASE, {page: page.seo, pageData: page.data});
+      return {
+        robots: /<meta name="robots" content="([^"]*)"/.exec(html)?.[1],
+        canonical: [...html.matchAll(/<link rel="canonical" href="([^"]*)"/g)].map((m) => m[1]),
+        hreflang: [...html.matchAll(/<link rel="alternate" hreflang="([^"]*)" href="([^"]*)"/g)].map((m) => [m[1], m[2]]),
+      };
+    };
+    for (const {slug} of getBlogPosts('en')) {
+      const en = `${BASE}/blog/${slug}`;
+      const hi = `${BASE}/blog/hi/${slug}`;
+      const hreflang = [['en', en], ['hi', hi], ['x-default', en]];
+      expect(links(`/blog/${slug}`)).toEqual({robots: 'index, follow', canonical: [en], hreflang});
+      expect(links(`/blog/hi/${slug}`)).toEqual({robots: 'index, follow', canonical: [hi], hreflang});
+    }
+    expect(links('/blog')).toMatchObject({robots: 'index, follow', hreflang: []});
+    expect(links('/blog/hi')).toMatchObject({robots: 'noindex, follow', hreflang: []});
+  });
+
+  it('indexes the posts in both languages and no other Hindi page', async () => {
     const app = express();
     app.use(createPublicRobotsHeaderMiddleware());
     app.use(createPublicSiteCrawlerRouter());
@@ -87,9 +108,15 @@ describe('Blog pages', () => {
       const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       const xml = await (await fetch(`${origin}/sitemap.xml`)).text();
       expect(xml).toContain('/blog/sade-sati-2027</loc>');
-      expect(xml).not.toContain('/blog/hi/');
+      expect(xml).toContain('/blog/hi/sade-sati-2027</loc>');
+      expect(xml).not.toContain('/blog/hi</loc>');
+      expect(xml).not.toContain('/blog/hi/category/');
+      expect(xml).not.toContain('/hi</loc>');
       expect((await fetch(`${origin}/blog/sade-sati-2027`)).headers.get('x-robots-tag')).toBeNull();
-      expect((await fetch(`${origin}/blog/hi/sade-sati-2027`)).headers.get('x-robots-tag')).toBe('noindex, follow');
+      expect((await fetch(`${origin}/blog/hi/sade-sati-2027`)).headers.get('x-robots-tag')).toBeNull();
+      for (const p of ['/blog/hi', '/blog/hi/category/all', '/blog/hi/category/money', '/hi']) {
+        expect((await fetch(`${origin}${p}`)).headers.get('x-robots-tag'), p).toBe('noindex, follow');
+      }
       expect((await fetch(`${origin}/blog/nope`)).headers.get('x-robots-tag')).toBe('noindex, nofollow');
     } finally {
       server.close();

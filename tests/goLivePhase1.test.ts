@@ -763,14 +763,14 @@ describe('GO-LIVE PHASE 1 — Section D & E: Legal Pages & Observability', () =>
 
     const privacyHtml = renderToStaticMarkup(React.createElement(LegalPages, {page: 'privacy'}));
     const privacyText = privacyHtml.replace(/<[^>]+>/g, '');
-    expect(privacyText).toContain('Grievance Officer — officialdivyantar@gmail.com');
+    expect(privacyText).toContain('Grievance Officer: officialdivyantar@gmail.com');
 
     const refundHtml = renderToStaticMarkup(React.createElement(LegalPages, {page: 'refund-policy'}));
     expect(refundHtml).not.toContain('[DRAFT');
     expect(refundHtml).not.toMatch(/pending final business confirmation/i);
     expect(refundHtml).toContain('Automatic credit refund on failed answers');
     expect(refundHtml).toContain('2. Unused question packs (2-day refund window)');
-    expect(refundHtml).toContain('2 days of purchase');
+    expect(refundHtml).toContain('within 2 days');
     expect(refundHtml).toContain('Scheduled 1-on-1 astrologer calls may be rescheduled but not refunded.');
     expect(refundHtml).not.toMatch(/7-day|7 days/i);
     expect(refundHtml).not.toMatch(/rescheduled or refunded/i);
@@ -778,25 +778,25 @@ describe('GO-LIVE PHASE 1 — Section D & E: Legal Pages & Observability', () =>
     // (1) /contact page has 'Chat on WhatsApp' button next to support email
     const contactHtml = renderToStaticMarkup(React.createElement(LegalPages, {page: 'contact'}));
     const contactText = contactHtml.replace(/<[^>]+>/g, '');
-    expect(contactText).toContain('Grievance Officer — officialdivyantar@gmail.com');
+    expect(contactText).toContain('Grievance Officer: officialdivyantar@gmail.com');
     expect(contactText).toContain('We usually reply within 24 hours.');
     expect(contactHtml).toContain('data-testid="contact-whatsapp-btn"');
     expect(contactHtml).toContain('Chat on WhatsApp');
     expect(contactHtml).toContain(expectedWaHref);
     expect(contactHtml).toContain('+91 91802 81884');
 
-    // (3) Astrologer call booking screen (GuideTab): 'Questions about booking? WhatsApp us'
+    // (3) Astrologer call booking screen (GuideTab): 'Have a question before booking? Ask us on WhatsApp'
     const {AppStoreProvider} = await import('../src/store/useAppStore.tsx');
     const {GuideTab} = await import('../src/components/tabs/GuideTab.tsx');
     const guideHtml = renderToStaticMarkup(
-      React.createElement(AppStoreProvider, null, React.createElement(GuideTab))
+      React.createElement(AppStoreProvider, {initialLanguage: 'en'}, React.createElement(GuideTab))
     );
-    expect(guideHtml).toContain('Questions about booking?');
-    expect(guideHtml).toContain('WhatsApp us');
+    expect(guideHtml).toContain('Have a question before booking?');
+    expect(guideHtml).toContain('Ask us on WhatsApp');
     expect(guideHtml).toContain('data-testid="guide-booking-whatsapp-link"');
-    expect(guideHtml).toContain(expectedWaHref);
+    expect(guideHtml).toContain('href="https://wa.me/919180281884?text=');
     expect(guideHtml).toContain('target="_blank"');
-    expect(guideHtml).toContain('+91 91802 81884');
+    expect(guideHtml).toContain('919180281884');
 
     // (4) You tab (ServicesTab) > Help: 'WhatsApp support' row + mailto email
     const {ServicesTab} = await import('../src/components/tabs/ServicesTab.tsx');

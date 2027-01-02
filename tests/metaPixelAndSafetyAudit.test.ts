@@ -1,21 +1,33 @@
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {LAUNCH_DEFAULTS, CODE_CONTROLLED_NON_SECRET_ENV_KEYS} from '../api/config/launchDefaults.ts';
-import {buildAnalyticsHeadSnippet} from '../config/publicSeo.ts';
+import {
+  buildAnalyticsHeadSnippet,
+  buildAnalyticsNoScriptSnippet,
+  injectSeoIntoHtml,
+} from '../config/publicSeo.ts';
 import {createSecurityHeadersMiddleware} from '../api/securityHeadersMiddleware.ts';
 import {
+  META_PIXEL_ALLOWED_PARAM_KEYS,
+  resetLastTrackedPageViewForTest,
   sanitizeMetaPixelParams,
   trackAnalyticsEvent,
   trackPageView,
 } from '../src/lib/analytics.ts';
 import {
+  META_CAPI_ALLOWED_CUSTOM_DATA_KEYS,
+  META_CAPI_ALLOWED_EVENT_KEYS,
+  META_CAPI_ALLOWED_USER_DATA_KEYS,
   buildMetaPurchaseEventId,
   buildMetaSubscribeEventId,
   sendMetaCapiConversionEvent,
   setMetaCapiFetchForTest,
 } from '../api/billing/metaCapi.ts';
+import {LegalPages} from '../src/components/screens/LegalPages.tsx';
 import {computeConversionByUtmCampaign} from '../api/console/insights.ts';
 import type {FunnelEventRecord} from '../src/types/insights.ts';
 import type {PurchaseDoc} from '../api/billing/razorpayService.ts';
@@ -47,11 +59,16 @@ async function startTempServer(app: express.Express): Promise<{
   };
 }
 
-describe('Audit Fixes: Meta Pixel, CSP, CAPI, and First-Touch Attribution', () => {
+describe('Audit Fixes & Go-Live: Meta Pixel, CSP, CAPI, Privacy Guard, and First-Touch Attribution', () => {
   const originalCapiToken = process.env.META_CAPI_TOKEN;
+
+  beforeEach(() => {
+    resetLastTrackedPageViewForTest();
+  });
 
   afterEach(() => {
     setMetaCapiFetchForTest(null);
+    resetLastTrackedPageViewForTest();
     if (originalCapiToken === undefined) {
       delete process.env.META_CAPI_TOKEN;
     } else {
@@ -60,12 +77,12 @@ describe('Audit Fixes: Meta Pixel, CSP, CAPI, and First-Touch Attribution', () =
     delete (globalThis as Record<string, unknown>).window;
   });
 
-  it('keeps META_PIXEL_ID empty by default and code-controlled in launchDefaults', () => {
-    expect(LAUNCH_DEFAULTS.META_PIXEL_ID).toBe('');
+  it('commits public META_PIXEL_ID 1228351403210808 as code-controlled non-secret config in launchDefaults', () => {
+    expect(LAUNCH_DEFAULTS.META_PIXEL_ID).toBe('1228351403210808');
     expect(CODE_CONTROLLED_NON_SECRET_ENV_KEYS).toContain('META_PIXEL_ID');
   });
 
-  it('skips Meta Pixel when empty, defers fbevents.js when set, and never loads on /console or /admin', () => {
+  it('defers fbevents.js with autoConfig OFF, emits public noscript fallback img, skips when empty, and never loads on /console or /admin', () => {
     const emptySnippet = buildAnalyticsHeadSnippet('/', {
       googleTagId: 'GTM-W99R8T5M',
       ga4MeasurementId: 'G-4R5MW34WQS',
@@ -75,40 +92,42 @@ describe('Audit Fixes: Meta Pixel, CSP, CAPI, and First-Touch Attribution', () =
     expect(emptySnippet).not.toContain('fbevents.js');
     expect(emptySnippet).not.toContain("fbq('init'");
 
-    const activePublicSnippet = buildAnalyticsHeadSnippet('/', {
-      googleTagId: 'GTM-W99R8T5M',
-      ga4MeasurementId: 'G-4R5MW34WQS',
-      clarityProjectId: 'zzio8tvhfe',
-      metaPixelId: '123456789012345',
-    });
+    // Uses committed default 1228351403210808 on public pages
+    const activePublicSnippet = buildAnalyticsHeadSnippet('/');
     expect(activePublicSnippet).toContain('https://connect.facebook.net/en_US/fbevents.js');
-    expect(activePublicSnippet).toContain("window.fbq('init','123456789012345')");
+    expect(activePublicSnippet).toContain("window.fbq('set','autoConfig',false,'1228351403210808')");
+    expect(activePublicSnippet).toContain("window.fbq('init','1228351403210808')");
+    expect(activePublicSnippet.indexOf("autoConfig',false")).toBeLessThan(
+      activePublicSnippet.indexOf("fbq('init','1228351403210808')")
+    );
     expect(activePublicSnippet).toContain("window.fbq('track','PageView')");
     expect(activePublicSnippet).toContain("addEventListener('load'");
 
-    const activeAppSnippet = buildAnalyticsHeadSnippet('/app', {
-      googleTagId: 'GTM-W99R8T5M',
-      ga4MeasurementId: 'G-4R5MW34WQS',
-      clarityProjectId: 'zzio8tvhfe',
-      metaPixelId: '123456789012345',
-    });
+    // Active on web app routes
+    const activeAppSnippet = buildAnalyticsHeadSnippet('/app');
     expect(activeAppSnippet).toContain('https://connect.facebook.net/en_US/fbevents.js');
+    expect(activeAppSnippet).toContain("window.fbq('init','1228351403210808')");
 
-    const consoleSnippet = buildAnalyticsHeadSnippet('/console', {
-      googleTagId: 'GTM-W99R8T5M',
-      ga4MeasurementId: 'G-4R5MW34WQS',
-      clarityProjectId: 'zzio8tvhfe',
-      metaPixelId: '123456789012345',
-    });
-    expect(consoleSnippet).toBe('');
+    // Noscript fallback image present in server-rendered HTML of public pages
+    const template =
+      '<!doctype html><html><head><meta charset="utf-8" /><title>T</title><meta name="description" content="D" /></head><body><div id="root"></div></body></html>';
+    const publicHtml = injectSeoIntoHtml(template, '/', 'https://divyantar.com');
+    expect(publicHtml).toContain(
+      'https://www.facebook.com/tr?id=1228351403210808&ev=PageView&noscript=1'
+    );
+    expect(publicHtml).toContain('data-dv-analytics="meta-pixel-noscript"');
 
-    const adminSnippet = buildAnalyticsHeadSnippet('/admin', {
-      googleTagId: 'GTM-W99R8T5M',
-      ga4MeasurementId: 'G-4R5MW34WQS',
-      clarityProjectId: 'zzio8tvhfe',
-      metaPixelId: '123456789012345',
-    });
-    expect(adminSnippet).toBe('');
+    // Never loads on /console or /admin (neither script nor noscript)
+    expect(buildAnalyticsHeadSnippet('/console')).toBe('');
+    expect(buildAnalyticsHeadSnippet('/admin')).toBe('');
+    expect(buildAnalyticsNoScriptSnippet('/console')).toBe('');
+    expect(buildAnalyticsNoScriptSnippet('/admin')).toBe('');
+    const consoleHtml = injectSeoIntoHtml(template, '/console', 'https://divyantar.com');
+    expect(consoleHtml).not.toContain('fbevents.js');
+    expect(consoleHtml).not.toContain('facebook.com/tr');
+    const adminHtml = injectSeoIntoHtml(template, '/admin', 'https://divyantar.com');
+    expect(adminHtml).not.toContain('fbevents.js');
+    expect(adminHtml).not.toContain('facebook.com/tr');
   });
 
   it('allows connect.facebook.net and www.facebook.com in CSP headers', async () => {
@@ -120,8 +139,7 @@ describe('Audit Fixes: Meta Pixel, CSP, CAPI, and First-Touch Attribution', () =
       const res = await fetch(`${baseUrl}/`);
       const csp = res.headers.get('content-security-policy') || '';
       expect(csp).toContain('script-src');
-      expect(csp).toContain('https://connect.facebook.net');
-      expect(csp).toContain('https://www.facebook.com');
+      expect(csp).toMatch(/script-src[^;]*https:\/\/connect\.facebook\.net/);
       expect(csp).toMatch(/img-src[^;]*https:\/\/www\.facebook\.com/);
       expect(csp).toMatch(/img-src[^;]*https:\/\/connect\.facebook\.net/);
       expect(csp).toMatch(/connect-src[^;]*https:\/\/www\.facebook\.com/);
@@ -132,8 +150,9 @@ describe('Audit Fixes: Meta Pixel, CSP, CAPI, and First-Touch Attribution', () =
     }
   });
 
-  it('maps client funnel events to Meta Pixel events with eventID and strictly strips PII, health, and UTM params', () => {
+  it('deduplicates PageView, gates CompleteRegistration to first login once per user, and fires verified Purchase + Subscribe', () => {
     const fbqCalls: unknown[][] = [];
+    const storageMap = new Map<string, string>();
     (globalThis as Record<string, unknown>).window = {
       location: {pathname: '/app', href: 'https://divyantar.com/app'},
       __dvMetaInitialPath: '/app',
@@ -141,14 +160,22 @@ describe('Audit Fixes: Meta Pixel, CSP, CAPI, and First-Touch Attribution', () =
         fbqCalls.push(args);
       },
       dataLayer: [],
+      localStorage: {
+        getItem: (k: string) => storageMap.get(k) ?? null,
+        setItem: (k: string, v: string) => storageMap.set(k, v),
+        removeItem: (k: string) => storageMap.delete(k),
+      },
     };
 
-    // Initial /app path should be deduped against inline head PageView
+    // Initial /app path and initial app hydration virtual path must NOT double-fire PageView
     trackPageView('/app');
+    trackPageView('/app/ask', undefined, {skipInitialMetaDuplicate: true});
     expect(fbqCalls).toHaveLength(0);
 
-    // Subsequent SPA navigation fires PageView once
+    // Subsequent SPA navigation fires PageView once, consecutive repeat deduped
     trackPageView('/pricing');
+    trackPageView('/pricing');
+    expect(fbqCalls).toHaveLength(1);
     expect(fbqCalls[0]).toEqual(['track', 'PageView']);
 
     // /console and /admin never fire Meta events
@@ -165,62 +192,223 @@ describe('Audit Fixes: Meta Pixel, CSP, CAPI, and First-Touch Attribution', () =
     });
     expect(fbqCalls[1]).toEqual(['track', 'Lead']);
 
-    // CompleteRegistration on OTP login success
+    // Returning user login (is_new_user: false) MUST NOT fire CompleteRegistration
     trackAnalyticsEvent('login_success', {
-      method: 'phone_otp',
+      method: 'sms',
+      is_new_user: false,
+      registration_guard_key: 'uid_returning_1',
+    });
+    expect(fbqCalls).toHaveLength(2);
+
+    // Brand-new user first login fires CompleteRegistration ONCE; repeat login is blocked by flag
+    trackAnalyticsEvent('login_success', {
+      method: 'sms',
+      is_new_user: true,
+      registration_guard_key: 'uid_new_1',
       phone: '+919876543210',
     });
+    trackAnalyticsEvent('login_success', {
+      method: 'sms',
+      is_new_user: true,
+      registration_guard_key: 'uid_new_1',
+    });
+    expect(fbqCalls).toHaveLength(3);
     expect(fbqCalls[2]).toEqual(['track', 'CompleteRegistration']);
 
     // InitiateCheckout when Razorpay opens (value + INR only)
     trackAnalyticsEvent('checkout_open', {
-      pack: 'ask_5',
+      pack: 'pack_3',
       value: 299,
       currency: 'INR',
       name: 'Priya Sharma',
     });
     expect(fbqCalls[3]).toEqual(['track', 'InitiateCheckout', {value: 299, currency: 'INR'}]);
 
-    // Purchase with eventID + value + INR + content_name
+    // Purchase with Razorpay payment id as eventID + exact INR value + content_name (deduped on repeat)
     trackAnalyticsEvent('payment_success', {
-      pack: 'ask_5',
+      item_key: 'pack_3',
       value: 299,
       currency: 'INR',
-      meta_event_id: 'purchase_pay_abc123',
+      meta_event_id: 'pay_Q1234567890abc',
       birth_date: '1994-05-12',
     });
+    trackAnalyticsEvent('payment_success', {
+      item_key: 'pack_3',
+      value: 299,
+      currency: 'INR',
+      meta_event_id: 'pay_Q1234567890abc',
+    });
+    expect(fbqCalls).toHaveLength(5);
     expect(fbqCalls[4]).toEqual([
       'track',
       'Purchase',
-      {value: 299, currency: 'INR', content_name: 'ask_5'},
-      {eventID: 'purchase_pay_abc123'},
+      {value: 299, currency: 'INR', content_name: 'pack_3'},
+      {eventID: 'pay_Q1234567890abc'},
     ]);
 
-    // Subscribe with eventID + value + INR + content_name
+    // Verified subscription first charge sends BOTH Purchase (with Razorpay payment id) AND Subscribe
     trackAnalyticsEvent('subscribe_success', {
-      plan: 'plus',
+      item_key: 'sub_plus',
+      plan_key: 'plus',
       value: 299,
       currency: 'INR',
-      meta_event_id: 'subscribe_sub_xyz999',
+      is_first_charge: true,
+      meta_purchase_event_id: 'pay_SubFirst9876',
+      meta_event_id: 'subscribe_sub_xyz999_pay_SubFirst9876',
     });
     expect(fbqCalls[5]).toEqual([
       'track',
-      'Subscribe',
-      {value: 299, currency: 'INR', content_name: 'plus'},
-      {eventID: 'subscribe_sub_xyz999'},
+      'Purchase',
+      {value: 299, currency: 'INR', content_name: 'sub_plus'},
+      {eventID: 'pay_SubFirst9876'},
     ]);
+    expect(fbqCalls[6]).toEqual([
+      'track',
+      'Subscribe',
+      {value: 299, currency: 'INR', content_name: 'sub_plus'},
+      {eventID: 'subscribe_sub_xyz999_pay_SubFirst9876'},
+    ]);
+  });
 
-    // Direct sanitizer check: rejects raw PII, email, phone, health text, utm, fbclid
-    const scrubbed = sanitizeMetaPixelParams({
+  it('strictly enforces the privacy allowlist on every fbq and CAPI payload key with zero PII or advanced matching', async () => {
+    const allowedFbqKeys = new Set<string>(META_PIXEL_ALLOWED_PARAM_KEYS);
+    const allowedCapiCustomKeys = new Set<string>(META_CAPI_ALLOWED_CUSTOM_DATA_KEYS);
+    const allowedCapiEventKeys = new Set<string>(META_CAPI_ALLOWED_EVENT_KEYS);
+    const allowedCapiUserDataKeys = new Set<string>(META_CAPI_ALLOWED_USER_DATA_KEYS);
+
+    const fbqCalls: unknown[][] = [];
+    (globalThis as Record<string, unknown>).window = {
+      location: {pathname: '/app', href: 'https://divyantar.com/app?q=secret'},
+      __dvMetaInitialPath: '/',
+      fbq: (...args: unknown[]) => {
+        fbqCalls.push(args);
+      },
+      dataLayer: [],
+    };
+
+    const hostilePii: Record<string, string | number | boolean> = {
+      birth_date: '1994-05-12',
+      birth_time: '06:45',
+      birth_place: 'Jaipur, Rajasthan',
+      question: 'When will I get married?',
+      answer: 'Your seventh house dasha activates in October.',
+      name: 'Priya Sharma',
+      phone: '+919876543210',
+      email: 'priya@example.com',
+      em: 'priya@example.com',
+      ph: '919876543210',
+      fn: 'Priya',
+      ln: 'Sharma',
+      utm_source: 'meta',
+      fbclid: 'IwAR_secret_click_id',
+    };
+
+    trackPageView('/pricing');
+    trackAnalyticsEvent('start_free_click', hostilePii);
+    trackAnalyticsEvent('login_success', {
+      ...hostilePii,
+      is_new_user: true,
+      registration_guard_key: 'uid_allowlist_test',
+    });
+    trackAnalyticsEvent('checkout_open', {
+      ...hostilePii,
+      value: 399,
+      currency: 'INR',
+      item_key: 'report_yearly',
+    });
+    trackAnalyticsEvent('payment_success', {
+      ...hostilePii,
+      value: 399,
+      currency: 'INR',
+      item_key: 'report_yearly',
+      meta_event_id: 'pay_allowlist_001',
+    });
+    trackAnalyticsEvent('subscribe_success', {
+      ...hostilePii,
+      value: 599,
+      currency: 'INR',
+      item_key: 'sub_family',
+      is_first_charge: true,
+      meta_purchase_event_id: 'pay_allowlist_sub_001',
+      meta_event_id: 'subscribe_sub_1_pay_allowlist_sub_001',
+    });
+
+    expect(fbqCalls.length).toBeGreaterThanOrEqual(7);
+    for (const call of fbqCalls) {
+      expect(call[0]).toBe('track');
+      const paramsObj = call[2] as Record<string, unknown> | undefined;
+      const optsObj = call[3] as Record<string, unknown> | undefined;
+      if (paramsObj) {
+        for (const key of Object.keys(paramsObj)) {
+          expect(allowedFbqKeys.has(key), `unexpected fbq param key: ${key}`).toBe(true);
+        }
+      }
+      if (optsObj) {
+        expect(Object.keys(optsObj)).toEqual(['eventID']);
+      }
+      const serialized = JSON.stringify(call);
+      expect(serialized).not.toMatch(
+        /1994-05-12|06:45|Jaipur|married|seventh house|Priya|9876543210|priya@example|IwAR_secret|utm_source/i
+      );
+    }
+
+    // Direct sanitizer check for all allowlisted keys and rejection of invalid/PII fields
+    expect(
+      sanitizeMetaPixelParams({
+        ...hostilePii,
+        value: 499,
+        currency: 'INR',
+        content_name: 'report_couple',
+        content_type: 'product',
+        num_items: 1,
+      })
+    ).toEqual({
       value: 499,
       currency: 'INR',
-      content_name: 'Couple Report 1994-05-12 +919876543210',
-      question: 'Will my depression heal?',
-      phone: '+919876543210',
-      utm_source: 'meta',
-      fbclid: 'abc123',
+      content_name: 'report_couple',
+      content_type: 'product',
+      num_items: 1,
     });
-    expect(scrubbed).toEqual({value: 499, currency: 'INR'});
+
+    // Server CAPI allowlist & exact Razorpay payment_id dedupe check
+    process.env.META_CAPI_TOKEN = 'test_capi_token_secret';
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    setMetaCapiFetchForTest((async (_url: string | URL | Request, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
+      return new Response('{"events_received":1}', {status: 200});
+    }) as typeof fetch);
+
+    const paymentId = buildMetaPurchaseEventId('pay_RzpLive9988');
+    expect(paymentId).toBe('pay_RzpLive9988');
+
+    const capiRes = await sendMetaCapiConversionEvent({
+      eventName: 'Purchase',
+      eventId: paymentId,
+      valueInr: 499,
+      contentName: 'report_couple',
+      contentType: 'product',
+      numItems: 1,
+      eventSourceUrl: 'https://divyantar.com/app?q=my+secret+question&fbclid=fb123&utm_source=ig',
+      clientUserAgent: 'Mozilla/5.0',
+    });
+    expect(capiRes.sent).toBe(true);
+    expect(capturedBodies).toHaveLength(1);
+    const ev = (capturedBodies[0].data as Array<Record<string, unknown>>)[0];
+
+    for (const key of Object.keys(ev)) {
+      expect(allowedCapiEventKeys.has(key), `unexpected CAPI event key: ${key}`).toBe(true);
+    }
+    const customData = ev.custom_data as Record<string, unknown>;
+    for (const key of Object.keys(customData)) {
+      expect(allowedCapiCustomKeys.has(key), `unexpected CAPI custom_data key: ${key}`).toBe(true);
+    }
+    const userData = ev.user_data as Record<string, unknown>;
+    for (const key of Object.keys(userData)) {
+      expect(allowedCapiUserDataKeys.has(key), `unexpected CAPI user_data key: ${key}`).toBe(true);
+    }
+    expect(ev.event_id).toBe('pay_RzpLive9988');
+    expect(ev.event_source_url).toBe('https://divyantar.com/app');
+    expect(JSON.stringify(ev)).not.toMatch(/"em"|"ph"|"fn"|"ln"|fbclid|utm_|secret/i);
   });
 
   it('skips Meta CAPI cleanly when token or pixel ID is empty, and posts deduplicated event_id when configured', async () => {
@@ -229,8 +417,8 @@ describe('Audit Fixes: Meta Pixel, CSP, CAPI, and First-Touch Attribution', () =
       eventName: 'Purchase',
       eventId: buildMetaPurchaseEventId('pay_1'),
       valueInr: 299,
-      contentName: 'ask_5',
-      pixelIdOverride: '123456789',
+      contentName: 'pack_3',
+      pixelIdOverride: '1228351403210808',
     });
     expect(skippedNoToken.sent).toBe(false);
     expect(skippedNoToken.skipped).toBe(true);
@@ -241,7 +429,7 @@ describe('Audit Fixes: Meta Pixel, CSP, CAPI, and First-Touch Attribution', () =
       eventName: 'Purchase',
       eventId: buildMetaPurchaseEventId('pay_1'),
       valueInr: 299,
-      contentName: 'ask_5',
+      contentName: 'pack_3',
       pixelIdOverride: '',
     });
     expect(skippedNoPixel.sent).toBe(false);
@@ -263,13 +451,12 @@ describe('Audit Fixes: Meta Pixel, CSP, CAPI, and First-Touch Attribution', () =
       eventName: 'Subscribe',
       eventId: subEventId,
       valueInr: 599,
-      contentName: 'family',
-      pixelIdOverride: '987654321012345',
+      contentName: 'sub_family',
       clientUserAgent: 'Mozilla/5.0',
     });
     expect(sent.sent).toBe(true);
     expect(capturedRequests).toHaveLength(1);
-    expect(capturedRequests[0].url).toContain('https://graph.facebook.com/v21.0/987654321012345/events');
+    expect(capturedRequests[0].url).toContain('https://graph.facebook.com/v21.0/1228351403210808/events');
     expect(capturedRequests[0].headers.Authorization).toBe('Bearer test_capi_token_secret');
     const payload = (capturedRequests[0].body.data as Array<Record<string, unknown>>)[0];
     expect(payload.event_name).toBe('Subscribe');
@@ -277,9 +464,26 @@ describe('Audit Fixes: Meta Pixel, CSP, CAPI, and First-Touch Attribution', () =
     expect(payload.custom_data).toEqual({
       value: 599,
       currency: 'INR',
-      content_name: 'family',
+      content_name: 'sub_family',
     });
-    expect(JSON.stringify(payload)).not.toMatch(/fbclid|utm_|phone|question|birth/i);
+  });
+
+  it('includes a plain-English Meta Pixel disclosure with updated date and no em dashes on /privacy', () => {
+    const html = renderToStaticMarkup(React.createElement(LegalPages, {page: 'privacy'}));
+    const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(text).toContain('Last updated: 31 December 2026');
+    expect(text).toContain('Meta Pixel');
+    expect(text).toMatch(/measure ad performance/i);
+    expect(text).toMatch(/page views, sign-ups, and purchases/i);
+    expect(text).toMatch(/page visited/i);
+    expect(text).toMatch(/purchase amount/i);
+    expect(text).toMatch(/birth details/i);
+    expect(text).toMatch(/questions, your answers/i);
+    expect(text).toMatch(/phone number, or your email/i);
+    expect(text).toMatch(/cookies/i);
+    expect(text).toMatch(/Meta ad settings/i);
+    expect(text).toMatch(/browser privacy settings/i);
+    expect(text).not.toContain('—');
   });
 
   it('computes console conversion by utm_campaign (free starts, first answers, purchases, revenue, free-to-paid %)', () => {

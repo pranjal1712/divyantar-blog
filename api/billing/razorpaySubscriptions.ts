@@ -32,6 +32,7 @@ import {
   type PurchaseDoc,
 } from './razorpayService.ts';
 import {
+  buildMetaPurchaseEventId,
   buildMetaSubscribeEventId,
   sendMetaCapiConversionEvent,
 } from './metaCapi.ts';
@@ -173,6 +174,8 @@ export interface SubscriptionDoc {
   attribution?: OrderAttribution;
   metaEventId?: string | null;
   metaCapiSentAt?: string | null;
+  metaPurchaseEventId?: string | null;
+  metaPurchaseCapiSentAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -857,6 +860,8 @@ export async function verifyRazorpaySubscriptionForUser(input: {
   alreadyGranted: boolean;
   message: string;
   metaEventId: string;
+  metaPurchaseEventId: string;
+  isFirstCharge: boolean;
   subscription: ClientSubscriptionSummary;
   state: UserBillingState;
 }> {
@@ -913,6 +918,16 @@ export async function verifyRazorpaySubscriptionForUser(input: {
   const metaEventId =
     result.subscription.metaEventId ||
     buildMetaSubscribeEventId(input.razorpaySubscriptionId, input.razorpayPaymentId);
+  const metaPurchaseEventId =
+    result.subscription.metaPurchaseEventId ||
+    buildMetaPurchaseEventId(input.razorpayPaymentId);
+  const isFirstCharge = result.subscription.paidCount <= 1;
+
+  const capiDocPatch: Record<string, unknown> = {
+    metaEventId,
+    metaPurchaseEventId,
+  };
+  let shouldPersistPatch = false;
 
   if (!result.subscription.metaCapiSentAt) {
     const capiRes = await sendMetaCapiConversionEvent({
@@ -923,10 +938,27 @@ export async function verifyRazorpaySubscriptionForUser(input: {
       clientUserAgent: input.clientUserAgent,
     });
     if (capiRes.sent) {
-      await found.ref
-        .set({metaEventId, metaCapiSentAt: new Date().toISOString()}, {merge: true})
-        .catch(() => {});
+      capiDocPatch.metaCapiSentAt = new Date().toISOString();
+      shouldPersistPatch = true;
     }
+  }
+
+  if (isFirstCharge && !result.subscription.metaPurchaseCapiSentAt) {
+    const purchaseCapiRes = await sendMetaCapiConversionEvent({
+      eventName: 'Purchase',
+      eventId: metaPurchaseEventId,
+      valueInr: result.subscription.amountInr,
+      contentName: result.subscription.itemKey,
+      clientUserAgent: input.clientUserAgent,
+    });
+    if (purchaseCapiRes.sent) {
+      capiDocPatch.metaPurchaseCapiSentAt = new Date().toISOString();
+      shouldPersistPatch = true;
+    }
+  }
+
+  if (shouldPersistPatch) {
+    await found.ref.set(capiDocPatch, {merge: true}).catch(() => {});
   }
 
   const plan = RAZORPAY_SUBSCRIPTION_PLANS[result.subscription.planKey];
@@ -938,6 +970,8 @@ export async function verifyRazorpaySubscriptionForUser(input: {
         ? `Welcome to ${plan.title}! ${plan.monthlyCredits} monthly questions, 90-day maps & Couple report unlocked.`
         : `Welcome to ${plan.title}! ${plan.monthlyCredits} monthly questions & 90-day Disha map unlocked.`,
     metaEventId,
+    metaPurchaseEventId,
+    isFirstCharge,
     subscription: toClientSubscriptionSummary(result.subscription),
     state: result.state,
   };
@@ -1296,21 +1330,45 @@ export async function handleRazorpaySubscriptionWebhookEvent(params: {
       isRenewal: false,
       now,
     });
+    const actualPaidInr =
+      typeof paymentEntity?.amount === 'number' && paymentEntity.amount > 0
+        ? Math.round((paymentEntity.amount / 100) * 100) / 100
+        : res.subscription.amountInr;
+    const metaEventId =
+      res.subscription.metaEventId ||
+      buildMetaSubscribeEventId(rzpSubId, paymentEntity?.id ?? null);
+    const metaPurchaseEventId =
+      res.subscription.metaPurchaseEventId ||
+      buildMetaPurchaseEventId(paymentEntity?.id || rzpSubId);
+    const capiPatch: Record<string, unknown> = {metaEventId, metaPurchaseEventId};
+    let patchNeeded = false;
+
     if (!res.subscription.metaCapiSentAt) {
-      const metaEventId =
-        res.subscription.metaEventId ||
-        buildMetaSubscribeEventId(rzpSubId, paymentEntity?.id ?? null);
       const capiRes = await sendMetaCapiConversionEvent({
         eventName: 'Subscribe',
         eventId: metaEventId,
-        valueInr: res.subscription.amountInr,
+        valueInr: actualPaidInr,
         contentName: res.subscription.itemKey,
       });
       if (capiRes.sent) {
-        await found.ref
-          .set({metaEventId, metaCapiSentAt: new Date().toISOString()}, {merge: true})
-          .catch(() => {});
+        capiPatch.metaCapiSentAt = new Date().toISOString();
+        patchNeeded = true;
       }
+    }
+    if (res.subscription.paidCount <= 1 && !res.subscription.metaPurchaseCapiSentAt) {
+      const purchaseCapiRes = await sendMetaCapiConversionEvent({
+        eventName: 'Purchase',
+        eventId: metaPurchaseEventId,
+        valueInr: actualPaidInr,
+        contentName: res.subscription.itemKey,
+      });
+      if (purchaseCapiRes.sent) {
+        capiPatch.metaPurchaseCapiSentAt = new Date().toISOString();
+        patchNeeded = true;
+      }
+    }
+    if (patchNeeded) {
+      await found.ref.set(capiPatch, {merge: true}).catch(() => {});
     }
     return res.alreadyGranted ? 'subscription_activated_idempotent' : 'subscription_activated';
   }
@@ -1324,6 +1382,49 @@ export async function handleRazorpaySubscriptionWebhookEvent(params: {
       isRenewal: true,
       now,
     });
+    // If this webhook is the verified first charge and CAPI hasn't fired yet, send Purchase + Subscribe once.
+    if (res.subscription.paidCount <= 1 && (!res.subscription.metaPurchaseCapiSentAt || !res.subscription.metaCapiSentAt)) {
+      const actualPaidInr =
+        typeof paymentEntity?.amount === 'number' && paymentEntity.amount > 0
+          ? Math.round((paymentEntity.amount / 100) * 100) / 100
+          : res.subscription.amountInr;
+      const metaEventId =
+        res.subscription.metaEventId ||
+        buildMetaSubscribeEventId(rzpSubId, paymentEntity?.id ?? null);
+      const metaPurchaseEventId =
+        res.subscription.metaPurchaseEventId ||
+        buildMetaPurchaseEventId(paymentEntity?.id || rzpSubId);
+      const capiPatch: Record<string, unknown> = {metaEventId, metaPurchaseEventId};
+      let patchNeeded = false;
+
+      if (!res.subscription.metaCapiSentAt) {
+        const subCapi = await sendMetaCapiConversionEvent({
+          eventName: 'Subscribe',
+          eventId: metaEventId,
+          valueInr: actualPaidInr,
+          contentName: res.subscription.itemKey,
+        });
+        if (subCapi.sent) {
+          capiPatch.metaCapiSentAt = new Date().toISOString();
+          patchNeeded = true;
+        }
+      }
+      if (!res.subscription.metaPurchaseCapiSentAt) {
+        const purchaseCapi = await sendMetaCapiConversionEvent({
+          eventName: 'Purchase',
+          eventId: metaPurchaseEventId,
+          valueInr: actualPaidInr,
+          contentName: res.subscription.itemKey,
+        });
+        if (purchaseCapi.sent) {
+          capiPatch.metaPurchaseCapiSentAt = new Date().toISOString();
+          patchNeeded = true;
+        }
+      }
+      if (patchNeeded) {
+        await found.ref.set(capiPatch, {merge: true}).catch(() => {});
+      }
+    }
     return res.alreadyGranted ? 'subscription_charged_idempotent' : 'subscription_charged';
   }
 

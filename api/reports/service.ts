@@ -30,6 +30,15 @@ import {
 } from '../ai/config.ts';
 import {runGeminiAstroJson, type JsonModelCaller} from '../guidance/guideVoice.ts';
 import {
+  buildHumanAstrologerStyleBlock,
+  buildLanguageInstructionBlock,
+  ensureOutputLanguageWithFallback,
+  localizeDateRangeString,
+  localizeMonthShortServer,
+  localizePlanetNameServer,
+  localizeSignNameServer,
+} from '../guidance/language.ts';
+import {
   formatPlainMonthYear,
   localizedStatusLabel,
   stripTildeBeforeDates,
@@ -66,11 +75,11 @@ export const BUILD_B_AREA_ORDER: readonly PillarKey[] = [
 ] as const;
 
 const AREA_LABELS: Record<PillarKey, Record<LanguageCode, string>> = {
-  kama: {en: 'Relationships', hinglish: 'Relationships', hi: 'रिश्ते'},
+  kama: {en: 'Relationships', hinglish: 'Rishte', hi: 'रिश्ते'},
   dharma: {en: 'Career', hinglish: 'Career', hi: 'करियर'},
-  artha: {en: 'Money', hinglish: 'Money', hi: 'पैसा'},
-  moksha: {en: 'Family & home', hinglish: 'Family & home', hi: 'परिवार और घर'},
-  swasthya: {en: 'Health', hinglish: 'Health', hi: 'सेहत'},
+  artha: {en: 'Money', hinglish: 'Paisa', hi: 'पैसा'},
+  moksha: {en: 'Family and home', hinglish: 'Parivaar aur ghar', hi: 'परिवार और घर'},
+  swasthya: {en: 'Health', hinglish: 'Sehat', hi: 'सेहत'},
 };
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
@@ -89,6 +98,55 @@ export function resetReportsMemoryForTest(): void {
   dailyCheckinMemory.clear();
   remindersMemory.clear();
   stepProgressMemory.clear();
+}
+
+export async function deleteUserReportsData(uid: string): Promise<{
+  reports: number;
+  dailyCheckins: number;
+  stepProgress: number;
+}> {
+  const prefix = `${uid}:`;
+  for (const k of dailyCacheMemory.keys()) {
+    if (k.startsWith(prefix)) dailyCacheMemory.delete(k);
+  }
+  for (const k of monthlyCacheMemory.keys()) {
+    if (k.startsWith(prefix)) monthlyCacheMemory.delete(k);
+  }
+  for (const k of yearlyCacheMemory.keys()) {
+    if (k.startsWith(prefix)) yearlyCacheMemory.delete(k);
+  }
+  for (const k of dailyCheckinMemory.keys()) {
+    if (k === uid || k.startsWith(prefix)) dailyCheckinMemory.delete(k);
+  }
+  remindersMemory.delete(uid);
+  for (const k of stepProgressMemory.keys()) {
+    if (k === uid || k.startsWith(prefix)) stepProgressMemory.delete(k);
+  }
+
+  const db = getAdminDb();
+  const userRef = db.collection('users').doc(uid);
+
+  const [reportsSnap, checkinsSnap, stepSnap] = await Promise.all([
+    userRef.collection('reports').get(),
+    userRef.collection('dailyCheckins').get(),
+    userRef.collection('stepProgress').get(),
+  ]);
+
+  for (const docSnap of reportsSnap.docs) {
+    await docSnap.ref.delete();
+  }
+  for (const docSnap of checkinsSnap.docs) {
+    await docSnap.ref.delete();
+  }
+  for (const docSnap of stepSnap.docs) {
+    await docSnap.ref.delete();
+  }
+
+  return {
+    reports: reportsSnap.size,
+    dailyCheckins: checkinsSnap.size,
+    stepProgress: stepSnap.size,
+  };
 }
 
 function buildProfileChartSummary(
@@ -326,7 +384,9 @@ async function generateDailyOneLineHeadline(params: {
     : '';
   const prompt = `Write ONE short, calm daily headline (max 16 words, 1 sentence) in ${langRule} for ${firstName}.
 Today's status: ${params.statusLabel}. Active period: ${params.dashaLabel}.${moonContext} Strongest area today: ${params.topAreaLabel}.${perspectiveRule}
-Rules: Use first name only (${firstName}), never a surname. No jargon, no "~", no "Steady". NEVER promise guaranteed outcomes like "brings good financial results" or "will bring success" — frame strictly as calm actionable guidance (e.g. "A good day to review money matters and push work forward."). NEVER use vague filler like "as the planets align", "stars align", or "cosmic energy". If mentioning astrology, name the actual Moon sign or active period; otherwise use plain everyday words. Return ONLY the single sentence.`;
+Rules: Use first name only (${firstName}), never a surname. No jargon, no "~", no "Steady", no em dashes. NEVER promise guaranteed outcomes like "brings good financial results" or "will bring success". Frame strictly as calm actionable guidance (e.g. "A good day to review money matters and push work forward."). NEVER use vague filler like "as the planets align", "stars align", or "cosmic energy". If mentioning astrology, name the actual Moon sign or active period; otherwise use plain everyday words.
+${buildHumanAstrologerStyleBlock(params.language)}
+Return ONLY the single sentence.`;
 
   const sanitizeHeadline = (raw: string): string => {
     const firstOnly = stripSurnameFromText(raw, params.fullName, firstName);
@@ -614,7 +674,7 @@ export async function getDailyReport(params: {
     rahuKaalOverride: rahuKaal,
     formatStyle: 'spaced',
   });
-  const dateHuman = `${d} ${SHORT_MONTHS[mo - 1]} ${y}`;
+  const dateHuman = `${d} ${localizeMonthShortServer(mo - 1, language)} ${y}`;
 
   const doItem =
     language === 'hi'
@@ -763,7 +823,7 @@ export async function getMonthlyReport(params: {
   const targetYear = targetDate.getUTCFullYear();
   const targetMonth = targetDate.getUTCMonth() + 1;
   const monthKey = `${targetYear}-${String(targetMonth).padStart(2, '0')}`;
-  const monthLabel = `${SHORT_MONTHS[targetMonth - 1]} ${targetYear}`;
+  const monthLabel = `${localizeMonthShortServer(targetMonth - 1, language)} ${targetYear}`;
 
   const [target, billing] = await Promise.all([
     resolveProfileChart({uid: params.uid, profileId: params.profileId, dateIst}),
@@ -811,21 +871,21 @@ export async function getMonthlyReport(params: {
       summary:
         status === 'good'
           ? language === 'hi'
-            ? `${goodCount} अनुकूल दिन — मुख्य कदम आगे बढ़ाने का अच्छा महीना।`
+            ? `${goodCount} अनुकूल दिन: मुख्य कदम आगे बढ़ाने का अच्छा महीना।`
             : language === 'hinglish'
-              ? `${goodCount} Achha samay din — main steps aage badhane ke liye supportive mahina.`
-              : `${goodCount} supportive days — clear stretch to move priorities forward.`
+              ? `${goodCount} Achha samay din: main steps aage badhane ke liye badhiya mahina.`
+              : `${goodCount} good days to move your top priorities forward.`
           : status === 'careful'
             ? language === 'hi'
               ? 'बड़े जोखिम टालें और नियमित तैयारी पर ध्यान दें।'
               : language === 'hinglish'
                 ? 'Bade risks avoid karein aur steady Taiyaari par focus rakhein.'
-                : 'Keep risk measured and prioritise steady groundwork.'
+                : 'Keep risk measured and stick to steady groundwork.'
             : language === 'hi'
               ? 'संतुलित प्रगति और तैयारी के लिए उपयोगी महीना।'
               : language === 'hinglish'
-                ? 'Balanced progress aur Taiyaari ke liye useful mahina.'
-                : 'Solid month for preparation and pacing key milestones.',
+                ? 'Balanced progress aur Taiyaari ke liye kaam ka mahina.'
+                : 'Solid month for preparation and steady pacing.',
     };
   });
 
@@ -872,7 +932,7 @@ export async function getMonthlyReport(params: {
   // Aggregate stored evening check-ins from last month
   const prevDate = new Date(Date.UTC(targetYear, targetMonth - 2, 1, 6, 30, 0));
   const prevMonthKey = `${prevDate.getUTCFullYear()}-${String(prevDate.getUTCMonth() + 1).padStart(2, '0')}`;
-  const prevMonthLabel = `${SHORT_MONTHS[prevDate.getUTCMonth()]} ${prevDate.getUTCFullYear()}`;
+  const prevMonthLabel = `${localizeMonthShortServer(prevDate.getUTCMonth(), language)} ${prevDate.getUTCFullYear()}`;
   let matchedCount = 0;
   let notReallyCount = 0;
   for (const [k, rec] of dailyCheckinMemory.entries()) {
@@ -900,11 +960,15 @@ export async function getMonthlyReport(params: {
       totalCheckIns,
       reflection:
         totalCheckIns > 0
-          ? `${matchedCount} of ${totalCheckIns} evening check-ins matched your daily forecast in ${prevMonthLabel}.`
+          ? language === 'hi'
+            ? `${prevMonthLabel} में आपके ${totalCheckIns} में से ${matchedCount} शाम के चेक-इन दैनिक पूर्वानुमान से मेल खाए।`
+            : language === 'hinglish'
+              ? `${prevMonthLabel} mein aapke ${totalCheckIns} mein se ${matchedCount} evening check-ins daily forecast se match hue.`
+              : `${matchedCount} of ${totalCheckIns} evening check-ins matched your daily forecast in ${prevMonthLabel}.`
           : language === 'hi'
             ? `${prevMonthLabel} की समीक्षा के लिए दैनिक रिपोर्ट में शाम का चेक-इन टैप करें।`
             : language === 'hinglish'
-              ? `Daily report mein shaam ka check-in tap karein — agle mahine yahan aapka real track record dikhega.`
+              ? `Daily report mein shaam ka check-in tap karein. Agle mahine yahan aapka real track record dikhega.`
               : `Tap the evening check-in on your Daily report to track how each day matched.`,
     },
     cachedAt: now.toISOString(),
@@ -956,34 +1020,60 @@ export async function generateLongReportBackgroundNarrative(
     geminiFastCaller?: JsonModelCaller;
   }
 ): Promise<{reflection: string; goals?: string[]; model: string | null} | null> {
-  const run = await runGeminiAstroJson({
-    systemPrompt:
-      'You write calm, grounded Vedic timing summaries for Divyantar monthly and yearly reports. No remedies, no fear, no ~ before dates. Return JSON only: {"reflection":"...","goals":["..."]}.',
-    userPrompt: JSON.stringify({
-      kind: params.kind,
-      profileName: params.profileName,
-      periodLabel: params.periodLabel,
-      language: params.language,
-      summaryContext: params.summaryContext,
-    }),
-    maxOutputTokens: 900,
-    primaryModelOverride: getGeminiReportModel(),
-    firstChunkTimeoutMs: 20_000,
-    geminiCaller: hooks?.geminiCaller,
-    geminiFastCaller: hooks?.geminiFastCaller,
+  const systemPrompt = [
+    'You write grounded timing summaries for Divyantar monthly and yearly reports. No remedies, no fear, no ~ before dates. Return JSON only: {"reflection":"...","goals":["..."]}.',
+    buildLanguageInstructionBlock(params.language),
+  ].join('\n\n');
+
+  let lastModel: string | null = null;
+  const validated = await ensureOutputLanguageWithFallback<{
+    reflection: string;
+    goals?: string[];
+  }>({
+    targetLanguage: params.language,
+    category: params.kind === 'monthly' ? 'monthly_report' : 'yearly_report',
+    generate: async (attempt) => {
+      const run = await runGeminiAstroJson({
+        systemPrompt,
+        userPrompt: JSON.stringify({
+          kind: params.kind,
+          profileName: params.profileName,
+          periodLabel: params.periodLabel,
+          language: params.language,
+          summaryContext: params.summaryContext,
+          retryNote:
+            attempt === 1
+              ? `Strict reminder: write ALL string values ONLY in ${params.language}.`
+              : undefined,
+        }),
+        maxOutputTokens: 900,
+        primaryModelOverride: getGeminiReportModel(),
+        firstChunkTimeoutMs: 20_000,
+        geminiCaller: hooks?.geminiCaller,
+        geminiFastCaller: hooks?.geminiFastCaller,
+      });
+      lastModel = run.model;
+      if (!run.parsed || typeof run.parsed !== 'object') return null;
+      const obj = run.parsed as Record<string, unknown>;
+      const reflection =
+        typeof obj.reflection === 'string' ? stripTildeBeforeDates(obj.reflection.trim()) : '';
+      const goals = Array.isArray(obj.goals)
+        ? obj.goals
+            .filter((g): g is string => typeof g === 'string' && g.trim().length > 0)
+            .map((g) => stripTildeBeforeDates(g.trim()))
+            .slice(0, 3)
+        : undefined;
+      if (!reflection && (!goals || goals.length === 0)) return null;
+      return {reflection, ...(goals ? {goals} : {})};
+    },
   });
 
-  if (!run.parsed || typeof run.parsed !== 'object') return null;
-  const obj = run.parsed as Record<string, unknown>;
-  const reflection = typeof obj.reflection === 'string' ? stripTildeBeforeDates(obj.reflection.trim()) : '';
-  const goals = Array.isArray(obj.goals)
-    ? obj.goals
-        .filter((g): g is string => typeof g === 'string' && g.trim().length > 0)
-        .map((g) => stripTildeBeforeDates(g.trim()))
-        .slice(0, 3)
-    : undefined;
-  if (!reflection && (!goals || goals.length === 0)) return null;
-  return {reflection, goals, model: run.model};
+  if (!validated.data || !validated.valid) return null;
+  return {
+    reflection: validated.data.reflection,
+    goals: validated.data.goals,
+    model: lastModel,
+  };
 }
 
 /**
@@ -1029,20 +1119,37 @@ export async function getYearlyReport(params: {
   const isMemberProfile = target.profileId !== 'self';
   const subjectName = target.profileName;
   const moonIdx = target.chart?.planets?.Moon?.signIndex ?? 2;
-  const moonSign = target.chart?.planets?.Moon?.sign || target.chartSummary?.moonSign || 'natal';
+  const rawMoonSign = target.chart?.planets?.Moon?.sign || target.chartSummary?.moonSign || 'natal';
+  const moonSign =
+    rawMoonSign === 'natal'
+      ? language === 'hi'
+        ? 'जन्म'
+        : 'natal'
+      : localizeSignNameServer(rawMoonSign, language);
   const currentMaha = target.chart?.dasha?.currentMahadasha;
   const currentAntar = target.chart?.dasha?.currentAntardasha;
   const nextMaha = target.chart?.dasha?.nextMahadashas?.[0] ?? null;
-  const mahaLord = currentMaha?.lord ?? 'Jupiter';
-  const antarLord = currentAntar?.lord ?? 'Mercury';
-  const mahaStartPlain = formatPlainMonthYear(currentMaha?.startDate) || `Jan ${year}`;
-  const mahaEndPlain = formatPlainMonthYear(currentMaha?.endDate) || `Dec ${year + 3}`;
-  const antarStartPlain = formatPlainMonthYear(currentAntar?.startDate) || `Jan ${year}`;
-  const antarEndPlain = formatPlainMonthYear(currentAntar?.endDate) || `Oct ${year}`;
+  const rawMahaLord = currentMaha?.lord ?? 'Jupiter';
+  const rawAntarLord = currentAntar?.lord ?? 'Mercury';
+  const mahaLord = localizePlanetNameServer(rawMahaLord, language);
+  const antarLord = localizePlanetNameServer(rawAntarLord, language);
+  const nextMahaLord = nextMaha ? localizePlanetNameServer(nextMaha.lord, language) : '';
+  const mahaStartPlain = localizeDateRangeString(formatPlainMonthYear(currentMaha?.startDate) || `Jan ${year}`, language);
+  const mahaEndPlain = localizeDateRangeString(formatPlainMonthYear(currentMaha?.endDate) || `Dec ${year + 3}`, language);
+  const antarStartPlain = localizeDateRangeString(formatPlainMonthYear(currentAntar?.startDate) || `Jan ${year}`, language);
+  const antarEndPlain = localizeDateRangeString(formatPlainMonthYear(currentAntar?.endDate) || `Oct ${year}`, language);
   const rawSadeSati = target.chart?.transits?.sadeSati ?? null;
+  const sadePhaseLabel = (phase: string): string => {
+    if (language !== 'hi') return phase;
+    const p = phase.toLowerCase();
+    if (p.includes('rising') || p.includes('first')) return 'पहला चरण';
+    if (p.includes('peak') || p.includes('second')) return 'मध्य चरण';
+    if (p.includes('setting') || p.includes('third')) return 'अंतिम चरण';
+    return 'सक्रिय चरण';
+  };
   const sadeSati =
     rawSadeSati && rawSadeSati.active && rawSadeSati.currentPhase !== 'none'
-      ? {active: true, phase: rawSadeSati.currentPhase}
+      ? {active: true, phase: sadePhaseLabel(rawSadeSati.currentPhase)}
       : null;
 
   // Compute each pillar's 12-month timeline FIRST for Jan..Dec {year} using the shared
@@ -1076,7 +1183,8 @@ export async function getYearlyReport(params: {
   const qualityToScore = (q: 'good' | 'steady' | 'careful'): number =>
     q === 'good' ? 84 : q === 'careful' ? 38 : 60;
 
-  const roadMonths: YearlyRoadMonthPoint[] = SHORT_MONTHS.map((mon, idx) => {
+  const roadMonths: YearlyRoadMonthPoint[] = SHORT_MONTHS.map((_mon, idx) => {
+    const mon = localizeMonthShortServer(idx, language);
     const monthKey = `${year}-${String(idx + 1).padStart(2, '0')}`;
     if (sharedTimelineByPillar.size > 0) {
       let weightedSum = 0;
@@ -1160,10 +1268,10 @@ export async function getYearlyReport(params: {
           : `Your strongest window opens in ${bestMonthName} ${year}.`;
 
   const quarters: Array<[number, number, string, string]> = [
-    [0, 2, `Jan – Mar ${year}`, 'Build foundations, review finances, and shortlist key career or relationship priorities.'],
-    [3, 5, `Apr – Jun ${year}`, 'Act on conversations, job/business moves, and family commitments during supportive stretches.'],
-    [6, 8, `Jul – Sep ${year}`, 'Consolidate gains, protect routine, and avoid rushed commitments during friction weeks.'],
-    [9, 11, `Oct – Dec ${year}`, 'Close open loops, lock annual savings targets, and prepare for the next dasha shift.'],
+    [0, 2, localizeDateRangeString(`Jan – Mar ${year}`, language), 'Build foundations, review finances, and shortlist key career or relationship priorities.'],
+    [3, 5, localizeDateRangeString(`Apr – Jun ${year}`, language), 'Act on conversations, job/business moves, and family commitments during good stretches.'],
+    [6, 8, localizeDateRangeString(`Jul – Sep ${year}`, language), 'Consolidate gains, protect routine, and avoid rushed commitments during friction weeks.'],
+    [9, 11, localizeDateRangeString(`Oct – Dec ${year}`, language), 'Close open loops, lock annual savings targets, and prepare for the next dasha shift.'],
   ];
 
   const kabKyaKarein: YearlyKabKyaRow[] = quarters.map(([s, e, rangeLabel, enAction], qIdx) => {
@@ -1177,7 +1285,7 @@ export async function getYearlyReport(params: {
     ];
     const hinglishActions = [
       'Neev pakki karein, cashflow review karein aur career ya rishte ki priority clear karein.',
-      'Supportive weeks mein main talks, career steps ya family decisions aage badhayein.',
+      'Achhe hafton mein main talks, career steps ya family decisions aage badhayein.',
       'Gains consolidate karein, routine bachayein aur friction hafton mein jaldi faisle avoid karein.',
       'Pending kaam close karein, savings lock karein aur agle dasha shift ki taiyaari karein.',
     ];
@@ -1251,6 +1359,7 @@ export async function getYearlyReport(params: {
 
     if (!bestWin) {
       const topMixed = areaTimeline.windows.find((w) => w.qualityLabel === 'Steady');
+      const topMixedRange = topMixed ? localizeDateRangeString(topMixed.dateRange, language) : '';
       return {
         area,
         areaLabel: AREA_LABELS[area][language],
@@ -1262,18 +1371,19 @@ export async function getYearlyReport(params: {
               : 'No single standout window',
         note: topMixed
           ? language === 'hi'
-            ? `${topMixed.dateRange} सबसे संतुलित है — इस वर्ष ${AREA_LABELS[area].hi} में धीमी और स्थिर गति रखें।`
+            ? `${topMixedRange} सबसे संतुलित है। इस वर्ष ${AREA_LABELS[area].hi} में धीमी और स्थिर गति रखें।`
             : language === 'hinglish'
-              ? `${topMixed.dateRange} sabse balanced hai — is saal ${AREA_LABELS[area].hinglish} mein steady pace rakhein.`
-              : `No single high-peak stretch stands out; ${topMixed.dateRange} is ${isMemberProfile ? `${subjectName}'s` : 'your'} steadiest period for ${AREA_LABELS[area].en.toLowerCase()}.`
+              ? `${topMixedRange} sabse balanced hai. Is saal ${AREA_LABELS[area].hinglish} mein steady pace rakhein.`
+              : `No single high-peak stretch stands out; ${topMixedRange} is ${isMemberProfile ? `${subjectName}'s` : 'your'} steadiest period for ${AREA_LABELS[area].en.toLowerCase()}.`
           : language === 'hi'
-            ? `इस वर्ष ${AREA_LABELS[area].hi} में कोई एक अलग शिखर अवधि नहीं दिखती — नियमित गति बनाए रखें।`
+            ? `इस वर्ष ${AREA_LABELS[area].hi} में कोई एक अलग शिखर अवधि नहीं दिखती। नियमित गति बनाए रखें।`
             : language === 'hinglish'
-              ? `Is saal ${AREA_LABELS[area].hinglish} mein koi ek peak window alag nahi dikhti — steady routine rakhein.`
-              : `The chart does not show one standout peak stretch for ${AREA_LABELS[area].en.toLowerCase()} here — keep steady pacing.`,
+              ? `Is saal ${AREA_LABELS[area].hinglish} mein koi ek peak window alag nahi dikhti. Steady routine rakhein.`
+              : `The chart does not show one standout peak stretch for ${AREA_LABELS[area].en.toLowerCase()} here. Keep a steady pace.`,
       };
     }
 
+    const bestRangeLoc = localizeDateRangeString(bestWin.dateRange, language);
     const rawDriverPlain = bestWin.reason?.trim()
       ? bestWin.reason.trim().replace(/\.$/, '')
       : `${mahaLord}–${antarLord} transit alignment`;
@@ -1284,13 +1394,13 @@ export async function getYearlyReport(params: {
     return {
       area,
       areaLabel: AREA_LABELS[area][language],
-      months: bestWin.dateRange,
+      months: bestRangeLoc,
       note:
         language === 'hi'
-          ? `${bestWin.dateRange} में ग्रह सहयोग मजबूत है — यह समय ${AREA_REASON_SUFFIX[area].hi}`
+          ? `${bestRangeLoc} में ग्रह सहयोग मजबूत है। यह समय ${AREA_REASON_SUFFIX[area].hi}`
           : language === 'hinglish'
-            ? `${bestWin.dateRange} mein chart support strong hai — yeh samay ${AREA_REASON_SUFFIX[area].hinglish}`
-            : `${driverPlain} — ${AREA_REASON_SUFFIX[area].en}`,
+            ? `${bestRangeLoc} mein chart support strong hai. Yeh samay ${AREA_REASON_SUFFIX[area].hinglish}`
+            : `${driverPlain}. It ${AREA_REASON_SUFFIX[area].en}`,
     };
   });
 
@@ -1330,7 +1440,7 @@ export async function getYearlyReport(params: {
       : ` With Moon in ${moonSign}, clear checkpoints keep momentum sustainable.`;
     const sadeNoteHinglish = sadeSati?.active
       ? ` Sade Sati (${sadeSati.phase}) active hone se jaldbazi ki jagah verified steps zyada kaam aayenge.`
-      : ` ${moonSign} Moon ke saath written clarity aur steady rhythm best result dete hain.`;
+      : ` ${moonSign} Moon ke saath written plan aur steady rhythm best result dete hain.`;
     const sadeNoteHi = sadeSati?.active
       ? ` साढ़े साती (${sadeSati.phase}) सक्रिय होने से जल्दबाज़ी की जगह धैर्य और जाँच अधिक लाभ देगी।`
       : ` ${moonSign} चंद्र राशि के साथ स्पष्ट योजना और नियमित गति बेहतर परिणाम देती है।`;
@@ -1424,7 +1534,7 @@ export async function getYearlyReport(params: {
       switch (areaKey) {
         case 'career':
           return {
-            theme: `${year} mein ${mahaLord}–${antarLord} dasha kaam mein role clarity aur measurable delivery ko reward karti hai.${sadeNoteHinglish}`,
+            theme: `${year} mein ${mahaLord}–${antarLord} dasha kaam mein saaf role aur measurable delivery ko reward karti hai.${sadeNoteHinglish}`,
             dos: [
               `${bestRange} mein key career conversations, interviews ya role expansion aage badhayein.`,
               'Saal bhar apne top outcomes aur skills ka crisp written record maintain rakhein.',
@@ -1494,13 +1604,13 @@ export async function getYearlyReport(params: {
           };
         case 'spiritual':
           return {
-            theme: `${mahaLord}–${antarLord} cycle mein simple, roz ke 10-minute quiet habits mental clarity aur inner steadiness badhate hain.${sadeNoteHinglish}`,
+            theme: `${mahaLord}–${antarLord} cycle mein roz ke 10-minute quiet habits shaanti aur inner steadiness badhate hain.${sadeNoteHinglish}`,
             dos: [
               `${bestRange} mein morning breathwork, prayer ya reflection journal ko daily habit banayein.`,
               'Mahine mein ek shaant ghanta noise se door reh kar priorities simplify karein.',
             ],
             dont: `${carefulRange} mein constant comparison aur overthinking mein apni peace drain na karein.`,
-            keyDateNote: 'Inner reset aur clear reflection ke liye sabse calm mahine.',
+            keyDateNote: 'Inner reset aur shaant reflection ke liye sabse calm mahine.',
           };
       }
     }
@@ -1585,7 +1695,7 @@ export async function getYearlyReport(params: {
             'Take one uncluttered hour each month to review priorities and release mental clutter.',
           ],
           dont: `Avoid over-scheduling away quiet downtime or chasing quick fixes during ${carefulRange}.`,
-          keyDateNote: 'Most settled window for inner reflection, clarity, and resetting routines.',
+          keyDateNote: 'Most settled window for quiet reflection and resetting daily routines.',
         };
     }
   };
@@ -1603,8 +1713,8 @@ export async function getYearlyReport(params: {
       timeline?.windows[timeline.windows.length - 1] ??
       null;
 
-    const bestRange = bestWin?.dateRange || `${bestMonthName} ${year}`;
-    const carefulRange = carefulWin?.dateRange || fallbackCarefulRange;
+    const bestRange = localizeDateRangeString(bestWin?.dateRange || `${bestMonthName} ${year}`, language);
+    const carefulRange = localizeDateRangeString(carefulWin?.dateRange || fallbackCarefulRange, language);
 
     const bestMonthsReason =
       language === 'hi'
@@ -1656,7 +1766,7 @@ export async function getYearlyReport(params: {
     },
     {
       focus: 'Review Q1 progress and align financial and career checkpoints.',
-      opportunity: 'Practical adjustments made now unlock smoother spring execution.',
+      opportunity: 'Practical adjustments made now make spring execution smoother.',
       caution: 'Do not rush decisions simply to beat quarter-end noise.',
     },
     {
@@ -1671,7 +1781,7 @@ export async function getYearlyReport(params: {
     },
     {
       focus: 'Mid-year consolidation across money, home routines, and relationships.',
-      opportunity: 'Rebalancing budgets and household expectations restores clarity quickly.',
+      opportunity: 'Rebalancing budgets and household expectations restores calm quickly.',
       caution: 'Avoid reacting sharply to temporary delays or mixed feedback.',
     },
     {
@@ -1701,7 +1811,7 @@ export async function getYearlyReport(params: {
     },
     {
       focus: 'Close open loops, reflect on lessons, and set up the next cycle calmly.',
-      opportunity: 'Honest year-end review clarifies the 2–3 themes worth carrying forward.',
+      opportunity: 'Honest year-end review narrows down the 2 or 3 themes worth carrying forward.',
       caution: 'Leave buffer time for rest rather than crowding the final two weeks.',
     },
   ];
@@ -1709,7 +1819,7 @@ export async function getYearlyReport(params: {
   const MONTH_THEMES_HINGLISH: Array<{focus: string; opportunity: string; caution: string}> = [
     {
       focus: 'Saal ki top 3 priorities set karein aur pending kaam clean karein.',
-      opportunity: 'Budget aur calendar clarity se Q1 ki shuruaat shaant aur strong hoti hai.',
+      opportunity: 'Saaf budget aur calendar se Q1 ki shuruaat shaant aur strong hoti hai.',
       caution: 'Purane kaam close kiye bina naye heavy commitments na lein.',
     },
     {
@@ -1723,7 +1833,7 @@ export async function getYearlyReport(params: {
       caution: 'Quarter-end pressure mein jaldbazi ka faisla na lein.',
     },
     {
-      focus: 'Growth, role clarity ya shared plans par active baat aage badhayein.',
+      focus: 'Growth, role scope ya shared plans par active baat aage badhayein.',
       opportunity: 'Partner, family ya senior stakeholders ke saath dialogue zyada clear rehta hai.',
       caution: 'Haan bolne se pehle terms aur apni energy capacity verify karein.',
     },
@@ -1733,7 +1843,7 @@ export async function getYearlyReport(params: {
       caution: 'Busy hafton mein neend aur evening recovery compromise na karein.',
     },
     {
-      focus: 'Mid-year consolidation — cashflow, ghar ki routine aur rishton ko rebalance karein.',
+      focus: 'Mid-year consolidation: cashflow, ghar ki routine aur rishton ko rebalance karein.',
       opportunity: 'Chhote course corrections se saal ke doosre hisse mein stress kam hota hai.',
       caution: 'Temporary delays par tez ya emotional reaction avoid karein.',
     },
@@ -1744,7 +1854,7 @@ export async function getYearlyReport(params: {
     },
     {
       focus: 'Health habits, family rhythm aur quiet groundwork majboot karein.',
-      opportunity: 'Focused learning aur ghar ke saath calm time andar se clarity deta hai.',
+      opportunity: 'Focused learning aur ghar ke saath calm time andar se balance deta hai.',
       caution: 'Thakaan ke beech bade career ya personal calls na lein.',
     },
     {
@@ -1765,7 +1875,7 @@ export async function getYearlyReport(params: {
     {
       focus: 'Open loops band karein, saal ka review lein aur agle cycle ki shaant taiyaari karein.',
       opportunity: 'Honest reflection agle saal ki 2–3 asli priorities saaf kar deta hai.',
-      caution: 'Aakhiri hafton ko over-pack na karein — rest ke liye buffer rakhein.',
+      caution: 'Aakhiri hafton ko over-pack na karein. Rest ke liye buffer rakhein.',
     },
   ];
 
@@ -1796,7 +1906,7 @@ export async function getYearlyReport(params: {
       caution: 'व्यस्तता में नींद और शाम के विश्राम की अनदेखी न करें।',
     },
     {
-      focus: 'मध्य-वर्ष समीक्षा — बजट, पारिवारिक दिनचर्या और रिश्तों को संतुलित करें।',
+      focus: 'मध्य-वर्ष समीक्षा: बजट, पारिवारिक दिनचर्या और रिश्तों को संतुलित करें।',
       opportunity: 'समय पर छोटे सुधार वर्ष के दूसरे हिस्से को हल्का बनाते हैं।',
       caution: 'अस्थायी देरी पर तीखी प्रतिक्रिया देने से बचें।',
     },
@@ -1828,7 +1938,7 @@ export async function getYearlyReport(params: {
     {
       focus: 'अधूरे काम समेटें, वर्ष की सीख दर्ज करें और अगले चक्र की शांत तैयारी करें।',
       opportunity: 'शांत आत्म-समीक्षा अगले वर्ष की मुख्य दिशा स्पष्ट कर देती है।',
-      caution: 'अंतिम दो हफ्तों को अत्यधिक व्यस्त न बनाएँ — विश्राम के लिए समय रखें।',
+      caution: 'अंतिम दो हफ्तों को अत्यधिक व्यस्त न बनाएँ। विश्राम के लिए समय रखें।',
     },
   ];
 
@@ -1857,10 +1967,10 @@ export async function getYearlyReport(params: {
     const statusBoostFocus =
       pt.isBestWindow
         ? language === 'hi'
-          ? ` (${year} का सबसे अनुकूल महीना — मुख्य कदम आगे बढ़ाएँ।)`
+          ? ` (${year} का सबसे अनुकूल महीना: मुख्य कदम आगे बढ़ाएँ।)`
           : language === 'hinglish'
-            ? ` (${year} ka sabse supportive mahina — top priority move karein.)`
-            : ` (Peak supportive month of ${year} — advance your top priority.)`
+            ? ` (${year} ka sabse achha mahina: top priority move karein.)`
+            : ` (Best month of ${year}: advance your top priority.)`
         : pt.status === 'careful'
           ? language === 'hi'
             ? ' (धीमी और सचेत गति रखें।)'
@@ -1874,19 +1984,17 @@ export async function getYearlyReport(params: {
         ? language === 'hi'
           ? `अनुकूल क्षेत्र: ${supportiveAreaLabels.join(', ')}। `
           : language === 'hinglish'
-            ? `Supportive for ${supportiveAreaLabels.join(', ')}: `
-            : `Supportive for ${supportiveAreaLabels.join(', ')}: `
+            ? `${supportiveAreaLabels.join(', ')} ke liye achha samay: `
+            : `Good for ${supportiveAreaLabels.join(', ')}: `
         : '';
 
-    // Whenever any area is careful in this month (especially when general status is NOT careful),
-    // explicitly name which area(s) are careful so the month entry never contradicts an area block!
     const carefulNote =
       carefulAreaLabels.length > 0
         ? language === 'hi'
           ? `सावधानी क्षेत्र: ${carefulAreaLabels.join(', ')}। `
           : language === 'hinglish'
-            ? `Careful for ${carefulAreaLabels.join(', ')}: `
-            : `Careful for ${carefulAreaLabels.join(', ')}: `
+            ? `${carefulAreaLabels.join(', ')} mein sambhal kar: `
+            : `Be careful with ${carefulAreaLabels.join(', ')}: `
         : '';
 
     return {
@@ -1915,24 +2023,30 @@ export async function getYearlyReport(params: {
       Math.abs(antarEndMs - mahaEndMs) <= 35 * 24 * 60 * 60 * 1000
   );
   const transitionTimingPlain = isMahadashaTransition
-    ? formatPlainMonthYear(nextMaha?.startDate) || mahaEndPlain
+    ? localizeDateRangeString(formatPlainMonthYear(nextMaha?.startDate) || mahaEndPlain, language)
     : antarEndPlain;
+  const throughYearLabel =
+    language === 'hi'
+      ? `पूरे ${year} में`
+      : language === 'hinglish'
+        ? `Poore ${year} mein`
+        : `Through ${year}`;
 
   if (isMahadashaTransition && nextMaha) {
     changesDuringYear.push({
       title:
         language === 'hi'
-          ? `${mahaLord} → ${nextMaha.lord} महादशा की शुरुआत`
+          ? `${mahaLord} → ${nextMahaLord} महादशा की शुरुआत`
           : language === 'hinglish'
-            ? `${mahaLord} → ${nextMaha.lord} Mahadasha begins`
-            : `${mahaLord} → ${nextMaha.lord} Mahadasha begins`,
+            ? `${mahaLord} se ${nextMahaLord} Mahadasha ki shuruaat`
+            : `${mahaLord} to ${nextMahaLord} Mahadasha begins`,
       timing: transitionTimingPlain,
       plainNote:
         language === 'hi'
-          ? `${transitionTimingPlain} के आसपास ${mahaLord} महादशा पूरी होकर नई दीर्घकालिक ${nextMaha.lord} महादशा शुरू हो रही है — पुराने अध्याय समेटकर नई दिशा तय करने का बड़ा मोड़।`
+          ? `${transitionTimingPlain} के आसपास ${mahaLord} महादशा पूरी होकर नई दीर्घकालिक ${nextMahaLord} महादशा शुरू हो रही है। पुराने अध्याय समेटकर नई दिशा तय करने का बड़ा मोड़ है।`
           : language === 'hinglish'
-            ? `${transitionTimingPlain} ke aas-paas ${mahaLord} Mahadasha close hokar nayi long-term ${nextMaha.lord} Mahadasha shuru ho rahi hai — purane chapters close karke nayi direction set karne ka bada pivot hai.`
-            : `Around ${transitionTimingPlain}, ${posEn} ${mahaLord} Mahadasha hands over to a new multi-year ${nextMaha.lord} Mahadasha — a major chapter handover that rewards simplifying priorities ahead of time.`,
+            ? `${transitionTimingPlain} ke aas-paas ${mahaLord} Mahadasha close hokar nayi long-term ${nextMahaLord} Mahadasha shuru ho rahi hai. Purane chapters close karke nayi direction set karne ka bada pivot hai.`
+            : `Around ${transitionTimingPlain}, ${posEn} ${mahaLord} Mahadasha hands over to a new multi-year ${nextMahaLord} Mahadasha. Simplifying priorities ahead of time makes the handover smooth.`,
     });
   } else {
     changesDuringYear.push({
@@ -1946,36 +2060,39 @@ export async function getYearlyReport(params: {
       plainNote:
         language === 'hi'
           ? antarEndYear === year
-            ? `${antarEndPlain} के आसपास वर्तमान अंतरदशा पूरी होकर नया उप-चक्र शुरू होता है — बड़े काम इससे पहले या इसके तुरंत बाद व्यवस्थित करना बेहतर रहेगा।`
+            ? `${antarEndPlain} के आसपास वर्तमान अंतरदशा पूरी होकर नया उप-चक्र शुरू होता है। बड़े काम इससे पहले या इसके तुरंत बाद व्यवस्थित करना बेहतर रहेगा।`
             : `वर्तमान ${mahaLord}–${antarLord} उप-दशा ${antarEndPlain} तक निरंतर लय देती है, जिससे ${year} में लंबी योजनाओं को स्थिर आधार मिलता है।`
           : language === 'hinglish'
             ? antarEndYear === year
-              ? `${antarEndPlain} ke aas-paas current Antardasha shift hoti hai — groundwork pehle complete rakhne se transition smooth rahega.`
+              ? `${antarEndPlain} ke aas-paas current Antardasha shift hoti hai. Groundwork pehle complete rakhne se transition smooth rahega.`
               : `Current ${mahaLord}–${antarLord} sub-period ${antarEndPlain} tak steady chalti hai, jisse ${year} mein long-term plans ko continuity milti hai.`
             : antarEndYear === year
-              ? `Around ${antarEndPlain}, the active ${antarLord} sub-period hands over — wrapping groundwork ahead of this pivot keeps decisions smooth.`
-              : `The ${mahaLord}–${antarLord} sub-period stays active through ${antarEndPlain}, giving ${year} consistent continuity for longer-term plans.`,
+              ? `Around ${antarEndPlain}, the active ${antarLord} sub-period hands over. Wrapping groundwork ahead of this pivot keeps decisions smooth.`
+              : `The ${mahaLord}–${antarLord} sub-period stays active through ${antarEndPlain}, giving ${year} steady continuity for longer plans.`,
     });
   }
 
   if (nextMaha && !isMahadashaTransition) {
-    const nextMahaStartPlain = formatPlainMonthYear(nextMaha.startDate) || mahaEndPlain;
+    const nextMahaStartPlain = localizeDateRangeString(
+      formatPlainMonthYear(nextMaha.startDate) || mahaEndPlain,
+      language
+    );
     const nextMahaYear = Number.parseInt(nextMaha.startDate.slice(0, 4), 10);
     if (nextMahaYear === year || nextMahaYear === year + 1) {
       changesDuringYear.push({
         title:
           language === 'hi'
-            ? `${nextMaha.lord} महादशा की ओर संक्रमण`
+            ? `${nextMahaLord} महादशा की ओर संक्रमण`
             : language === 'hinglish'
-              ? `${nextMaha.lord} Mahadasha ki taraf transition`
-              : `Approaching ${nextMaha.lord} Mahadasha`,
+              ? `${nextMahaLord} Mahadasha ki taraf transition`
+              : `Approaching ${nextMahaLord} Mahadasha`,
         timing: nextMahaStartPlain,
         plainNote:
           language === 'hi'
-            ? `${nextMahaStartPlain} से ${nextMaha.lord} महादशा का नया दीर्घकालिक अध्याय शुरू हो रहा है — ${year} उसके लिए नींव रखने का समय है।`
+            ? `${nextMahaStartPlain} से ${nextMahaLord} महादशा का नया दीर्घकालिक अध्याय शुरू हो रहा है। ${year} उसके लिए नींव रखने का समय है।`
             : language === 'hinglish'
-              ? `${nextMahaStartPlain} se ${nextMaha.lord} Mahadasha ka naya long-term chapter start ho raha hai — ${year} uski foundation set karne ka saal hai.`
-              : `A new multi-year ${nextMaha.lord} chapter begins around ${nextMahaStartPlain}, making ${year} an important bridge to simplify priorities.`,
+              ? `${nextMahaStartPlain} se ${nextMahaLord} Mahadasha ka naya long-term chapter start ho raha hai. ${year} uski foundation set karne ka saal hai.`
+              : `A new multi-year ${nextMahaLord} chapter begins around ${nextMahaStartPlain}, making ${year} a good bridge to simplify priorities.`,
       });
     }
   }
@@ -2008,32 +2125,38 @@ export async function getYearlyReport(params: {
 
     if (sadeSati?.active && satTransit) {
       const satHouseFromMoon = ((satTransit.currentSignIndex - moonIdx + 12) % 12) + 1;
+      const satCurrSignLoc = localizeSignNameServer(satTransit.currentSign, language);
       changesDuringYear.push({
         title:
           language === 'hi'
-            ? `शनि गोचर (${satTransit.currentSign}) — साढ़े साती (${sadeSati.phase})`
+            ? `शनि गोचर (${satCurrSignLoc}): साढ़े साती (${sadeSati.phase})`
             : language === 'hinglish'
-              ? `Saturn transit in ${satTransit.currentSign} — Sade Sati (${sadeSati.phase})`
-              : `Saturn transit in ${satTransit.currentSign} — Sade Sati (${sadeSati.phase})`,
-        timing: `Through ${year}`,
+              ? `Saturn transit ${satCurrSignLoc} mein: Sade Sati (${sadeSati.phase})`
+              : `Saturn transit in ${satCurrSignLoc}: Sade Sati (${sadeSati.phase})`,
+        timing: throughYearLabel,
         plainNote:
           language === 'hi'
-            ? `शनि ${satTransit.currentSign} में (${moonSign} चंद्र से ${satHouseFromMoon}वें भाव में) गोचर कर रहा है — अनुशासन, धैर्य और व्यावहारिक योजना से स्थायी प्रगति मिलती है।`
+            ? `शनि ${satCurrSignLoc} राशि में (${moonSign} चंद्र से ${satHouseFromMoon}वें भाव में) गोचर कर रहा है। अनुशासन, धैर्य और व्यावहारिक योजना से स्थायी प्रगति मिलती है।`
             : language === 'hinglish'
-              ? `Saturn ${satTransit.currentSign} mein (${moonSign} Moon se ${ordinalHouse(satHouseFromMoon)} house) transit kar raha hai — discipline aur realistic pacing best results deti hai.`
-              : `Transiting Saturn in ${satTransit.currentSign} (${ordinalHouse(satHouseFromMoon)} from ${posEn} ${moonSign} Moon) rewards disciplined execution and honest pacing while testing shortcuts.`,
+              ? `Saturn ${satCurrSignLoc} mein (${moonSign} Moon se ${ordinalHouse(satHouseFromMoon)} house) transit kar raha hai. Discipline aur realistic pacing best results deti hai.`
+              : `Transiting Saturn in ${satCurrSignLoc} (${ordinalHouse(satHouseFromMoon)} from ${posEn} ${moonSign} Moon) rewards disciplined execution and honest pacing while testing shortcuts.`,
       });
     } else if (satTransit) {
       const satIngress = satTransit.ingressesNext24Months.find(
         (ing) => ing.date >= yearStartIso && ing.date <= yearEndIso
       );
-      const satSign = satIngress ? satIngress.toSign : satTransit.currentSign;
+      const satSign = localizeSignNameServer(
+        satIngress ? satIngress.toSign : satTransit.currentSign,
+        language
+      );
       const satSignIdx = satIngress ? satIngress.toSignIndex : satTransit.currentSignIndex;
       const satFromMoon = ((satSignIdx - moonIdx + 12) % 12) + 1;
       const satFromLagna = satIngress ? satIngress.natalHouse : satTransit.currentNatalHouse;
-      const satTiming = satIngress ? formatPlainMonthYear(satIngress.date) : `Through ${year}`;
+      const satTiming = satIngress
+        ? localizeDateRangeString(formatPlainMonthYear(satIngress.date), language)
+        : throughYearLabel;
       const satHouseLabelEn = exactTime
-        ? `${ordinalHouse(satFromLagna)} from lagna, ${ordinalHouse(satFromMoon)} from ${moonSign} Moon`
+        ? `${ordinalHouse(satFromLagna)} from rising sign, ${ordinalHouse(satFromMoon)} from ${moonSign} Moon`
         : `${ordinalHouse(satFromMoon)} from ${moonSign} Moon`;
       changesDuringYear.push({
         title:
@@ -2044,7 +2167,7 @@ export async function getYearlyReport(params: {
             : language === 'hinglish'
               ? satIngress
                 ? `Saturn ka ${satSign} mein transit`
-                : `Saturn transit in ${satSign}`
+                : `Saturn transit ${satSign} mein`
               : satIngress
                 ? `Saturn enters ${satSign}`
                 : `Saturn transit in ${satSign}`,
@@ -2062,13 +2185,19 @@ export async function getYearlyReport(params: {
       const jupIngress = jupTransit.ingressesNext24Months.find(
         (ing) => ing.date >= yearStartIso && ing.date <= yearEndIso
       );
-      const jupSign = jupIngress ? jupIngress.toSign : jupTransit.currentSign;
+      const jupSign = localizeSignNameServer(
+        jupIngress ? jupIngress.toSign : jupTransit.currentSign,
+        language
+      );
+      const jupFromSign = jupIngress ? localizeSignNameServer(jupIngress.fromSign, language) : '';
       const jupSignIdx = jupIngress ? jupIngress.toSignIndex : jupTransit.currentSignIndex;
       const jupFromMoon = ((jupSignIdx - moonIdx + 12) % 12) + 1;
       const jupFromLagna = jupIngress ? jupIngress.natalHouse : jupTransit.currentNatalHouse;
-      const jupTiming = jupIngress ? formatPlainMonthYear(jupIngress.date) : `Through ${year}`;
+      const jupTiming = jupIngress
+        ? localizeDateRangeString(formatPlainMonthYear(jupIngress.date), language)
+        : throughYearLabel;
       const jupHouseLabelEn = exactTime
-        ? `${ordinalHouse(jupFromLagna)} from lagna, ${ordinalHouse(jupFromMoon)} from ${moonSign} Moon`
+        ? `${ordinalHouse(jupFromLagna)} from rising sign, ${ordinalHouse(jupFromMoon)} from ${moonSign} Moon`
         : `${ordinalHouse(jupFromMoon)} from ${moonSign} Moon`;
 
       changesDuringYear.push({
@@ -2080,7 +2209,7 @@ export async function getYearlyReport(params: {
             : language === 'hinglish'
               ? jupIngress
                 ? `Jupiter ka ${jupSign} mein transit`
-                : `Jupiter transit in ${jupSign}`
+                : `Jupiter transit ${jupSign} mein`
               : jupIngress
                 ? `Jupiter enters ${jupSign}`
                 : `Jupiter transit in ${jupSign}`,
@@ -2088,14 +2217,14 @@ export async function getYearlyReport(params: {
         plainNote:
           language === 'hi'
             ? jupIngress
-              ? `${jupTiming} में गोचर गुरु ${jupIngress.fromSign} से ${jupSign} राशि (${moonSign} चंद्र से ${jupFromMoon}वें भाव${exactTime ? `, लग्न से ${jupFromLagna}वें भाव` : ''}) में प्रवेश करता है, जिससे सीखने और विस्तार के अवसर नए सिरे से खुलते हैं।`
+              ? `${jupTiming} में गोचर गुरु ${jupFromSign} से ${jupSign} राशि (${moonSign} चंद्र से ${jupFromMoon}वें भाव${exactTime ? `, लग्न से ${jupFromLagna}वें भाव` : ''}) में प्रवेश करता है, जिससे सीखने और विस्तार के अवसर नए सिरे से खुलते हैं।`
               : `गोचर गुरु ${jupSign} राशि में (${moonSign} चंद्र से ${jupFromMoon}वें भाव${exactTime ? `, लग्न से ${jupFromLagna}वें भाव` : ''}) रहकर सोच-समझकर किए गए विस्तार को सहारा देता है।`
             : language === 'hinglish'
               ? jupIngress
-                ? `${jupTiming} mein transiting Jupiter ${jupIngress.fromSign} se ${jupSign} (${moonSign} Moon se ${ordinalHouse(jupFromMoon)}${exactTime ? `, lagna se ${ordinalHouse(jupFromLagna)}` : ''}) mein shift hota hai, jo growth aur naye conversations ko fresh direction deta hai.`
+                ? `${jupTiming} mein transiting Jupiter ${jupFromSign} se ${jupSign} (${moonSign} Moon se ${ordinalHouse(jupFromMoon)}${exactTime ? `, lagna se ${ordinalHouse(jupFromLagna)}` : ''}) mein shift hota hai, jo growth aur naye conversations ko fresh direction deta hai.`
                 : `Transiting Jupiter ${jupSign} mein (${moonSign} Moon se ${ordinalHouse(jupFromMoon)}${exactTime ? `, lagna se ${ordinalHouse(jupFromLagna)}` : ''}) constructive decisions aur steady growth ko support deta hai.`
               : jupIngress
-                ? `Around ${jupTiming}, transiting Jupiter shifts from ${jupIngress.fromSign} into ${jupSign} (${jupHouseLabelEn}), opening a fresh cycle for growth and constructive decisions.`
+                ? `Around ${jupTiming}, transiting Jupiter shifts from ${jupFromSign} into ${jupSign} (${jupHouseLabelEn}), opening a fresh cycle for growth and constructive decisions.`
                 : `Transiting Jupiter moves through ${jupSign} (${jupHouseLabelEn}), supporting constructive decisions, learning, and measured expansion.`,
       });
     }
@@ -2107,9 +2236,9 @@ export async function getYearlyReport(params: {
       dateRange: `${mahaStartPlain} – ${mahaEndPlain}`,
       plainNote:
         language === 'hi'
-          ? `${mahaLord} महादशा (${mahaStartPlain} – ${mahaEndPlain}) ${year} का मुख्य दीर्घकालिक विषय तय करती है — इसी दिशा में किया गया स्थिर प्रयास सबसे स्थायी फल देता है।`
+          ? `${mahaLord} महादशा (${mahaStartPlain} – ${mahaEndPlain}) ${year} का मुख्य दीर्घकालिक विषय तय करती है। इसी दिशा में किया गया स्थिर प्रयास सबसे स्थायी फल देता है।`
           : language === 'hinglish'
-            ? `${mahaLord} Mahadasha (${mahaStartPlain} – ${mahaEndPlain}) ${year} ka main long-term theme set karti hai — is direction mein steady effort sabse durable result deta hai.`
+            ? `${mahaLord} Mahadasha (${mahaStartPlain} – ${mahaEndPlain}) ${year} ka main long-term theme set karti hai. Is direction mein steady effort sabse durable result deta hai.`
             : `${mahaLord} Mahadasha (${mahaStartPlain} – ${mahaEndPlain}) sets the overarching long-term backdrop for ${year}, favouring steady compounding over rushed pivots.`,
     },
     subPeriod: {
@@ -2169,24 +2298,31 @@ export async function getYearlyReport(params: {
           monthRange: transitionTimingPlain,
           title:
             language === 'hi'
-              ? `${mahaLord} → ${nextMaha.lord} महादशा की शुरुआत`
-              : `${mahaLord} → ${nextMaha.lord} Mahadasha begins`,
+              ? `${mahaLord} → ${nextMahaLord} महादशा की शुरुआत`
+              : language === 'hinglish'
+                ? `${mahaLord} se ${nextMahaLord} Mahadasha ki shuruaat`
+                : `${mahaLord} to ${nextMahaLord} Mahadasha begins`,
           detail:
             language === 'hi'
-              ? `${transitionTimingPlain} के आसपास ${isMemberProfile ? `${subjectName} की` : 'आपकी'} ${mahaLord} महादशा पूरी होकर नई ${nextMaha.lord} महादशा शुरू होती है — पहले से तैयारी रखने से यह बड़ा बदलाव सहज रहेगा।`
+              ? `${transitionTimingPlain} के आसपास ${isMemberProfile ? `${subjectName} की` : 'आपकी'} ${mahaLord} महादशा पूरी होकर नई ${nextMahaLord} महादशा शुरू होती है। पहले से तैयारी रखने से यह बड़ा बदलाव सहज रहेगा।`
               : language === 'hinglish'
-                ? `${transitionTimingPlain} ke aas-paas ${isMemberProfile ? `${subjectName} ki` : 'aapki'} ${mahaLord} Mahadasha khatam hokar nayi ${nextMaha.lord} Mahadasha shuru hoti hai — pehle se clarity rakhne se bada fayda milega.`
-                : `Around ${transitionTimingPlain}, ${posEn} ${mahaLord} Mahadasha completes and ${nextMaha.lord} Mahadasha begins — preparing ahead turns this major handover into leverage.`,
+                ? `${transitionTimingPlain} ke aas-paas ${isMemberProfile ? `${subjectName} ki` : 'aapki'} ${mahaLord} Mahadasha khatam hokar nayi ${nextMahaLord} Mahadasha shuru hoti hai. Pehle se taiyaari rakhne se bada fayda milega.`
+                : `Around ${transitionTimingPlain}, ${posEn} ${mahaLord} Mahadasha completes and ${nextMahaLord} Mahadasha begins. Preparing ahead turns this major handover into leverage.`,
         }
       : {
           monthRange: antarEndPlain,
-          title: `${mahaLord}–${antarLord} phase transition`,
+          title:
+            language === 'hi'
+              ? `${mahaLord}–${antarLord} दशा बदलाव`
+              : language === 'hinglish'
+                ? `${mahaLord}–${antarLord} dasha shift`
+                : `${mahaLord}–${antarLord} phase transition`,
           detail:
             language === 'hi'
-              ? `${antarEndPlain} के आसपास ${isMemberProfile ? `${subjectName} की` : 'आपकी'} दशा की लय बदलती है — तैयारी पहले पूरी कर लेने से बदलाव सहज रहेगा।`
+              ? `${antarEndPlain} के आसपास ${isMemberProfile ? `${subjectName} की` : 'आपकी'} दशा की लय बदलती है। तैयारी पहले पूरी कर लेने से बदलाव सहज रहेगा।`
               : language === 'hinglish'
-                ? `${antarEndPlain} ke aas-paas ${isMemberProfile ? `${subjectName} ki` : 'aapki'} ${mahaLord}–${antarLord} dasha ka rhythm shift hota hai — pehle se taiyaari rakhne se bada fayda milega.`
-                : `Around ${antarEndPlain}, ${posEn} ${mahaLord}–${antarLord} cycle shifts gears — preparing ahead turns the transition into leverage.`,
+                ? `${antarEndPlain} ke aas-paas ${isMemberProfile ? `${subjectName} ki` : 'aapki'} ${mahaLord}–${antarLord} dasha ka rhythm shift hota hai. Pehle se taiyaari rakhne se bada fayda milega.`
+                : `Around ${antarEndPlain}, ${posEn} ${mahaLord}–${antarLord} cycle shifts gears. Preparing ahead makes the transition smooth.`,
         },
     bestMonthsFor,
     areaBreakdowns,
@@ -2291,11 +2427,19 @@ export async function getDishaForProfile(params: {
 
   const currentMaha = target.chart?.dasha?.currentMahadasha;
   const currentAntar = target.chart?.dasha?.currentAntardasha;
-  const maha = currentMaha?.lord ?? 'Jupiter';
-  const antar = currentAntar?.lord ?? 'Mercury';
-  const untilLabel = formatPlainMonthYear(currentAntar?.endDate) || `late ${now.getFullYear() + 1}`;
+  const maha = localizePlanetNameServer(currentMaha?.lord ?? 'Jupiter', language);
+  const antar = localizePlanetNameServer(currentAntar?.lord ?? 'Mercury', language);
+  const untilLabel = localizeDateRangeString(
+    formatPlainMonthYear(currentAntar?.endDate) ||
+      (language === 'hi'
+        ? `${now.getFullYear() + 1} के अंत`
+        : language === 'hinglish'
+          ? `${now.getFullYear() + 1} ke ant`
+          : `late ${now.getFullYear() + 1}`),
+    language
+  );
   const upcomingMahadashas = (target.chart?.dasha?.nextMahadashas ?? []).slice(0, 2).map((p) => ({
-    lord: p.lord,
+    lord: localizePlanetNameServer(p.lord, language),
     startDate: p.startDate,
     endDate: p.endDate,
   }));
@@ -2458,8 +2602,37 @@ function expandDateRangeToMonthKeys(dateRange: string): string[] {
     oct: 10,
     nov: 11,
     dec: 12,
+    जन: 1,
+    फ़र: 2,
+    मार्च: 3,
+    अप्रै: 4,
+    मई: 5,
+    जून: 6,
+    जुला: 7,
+    अग: 8,
+    सित: 9,
+    अक्टू: 10,
+    नव: 11,
+    दिस: 12,
   };
-  const clean = String(dateRange || '').trim();
+  const HI_TO_EN_MON: Array<[RegExp, string]> = [
+    [/जनवरी|जन/g, 'Jan'],
+    [/फ़रवरी|फ़र/g, 'Feb'],
+    [/मार्च/g, 'Mar'],
+    [/अप्रैल|अप्रै/g, 'Apr'],
+    [/मई/g, 'May'],
+    [/जून/g, 'Jun'],
+    [/जुलाई|जुला/g, 'Jul'],
+    [/अगस्त|अग/g, 'Aug'],
+    [/सितंबर|सित/g, 'Sep'],
+    [/अक्टूबर|अक्टू/g, 'Oct'],
+    [/नवंबर|नव/g, 'Nov'],
+    [/दिसंबर|दिस/g, 'Dec'],
+  ];
+  let clean = String(dateRange || '').trim();
+  for (const [re, en] of HI_TO_EN_MON) {
+    clean = clean.replace(re, en);
+  }
   // Cross-year range: "Dec 2026 – Jan 2027"
   const cross = clean.match(
     /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{4})\s*[–-]\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{4})\b/i

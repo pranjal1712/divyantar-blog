@@ -1,5 +1,10 @@
 import {Router, type Request, type Response} from 'express';
-import type {ConsoleMeResponse, ConsoleRole, ConsoleSourceDb} from '../../src/types/consoleData.ts';
+import type {
+  ConsoleMeResponse,
+  ConsoleRole,
+  ConsoleSourceDb,
+  ConsoleUserSortField,
+} from '../../src/types/consoleData.ts';
 import {getFirestoreDatabaseId} from '../firebaseAdmin.ts';
 import {
   listConsoleAdmins,
@@ -24,6 +29,14 @@ import {
   listConsoleUsers,
   submitConsoleAskFeedback,
 } from './dataService.ts';
+import {getConsoleAnalyticsDashboard} from './analyticsRollup.ts';
+import {createRateLimitMiddleware} from '../middleware/rateLimit.ts';
+import {
+  PrivacyValidationError,
+  computePrivacyHash,
+  eraseUserByPhone,
+  lookupUserForPrivacyErasure,
+} from './privacyErase.ts';
 
 function parseBoolQuery(val: unknown): boolean {
   return val === '1' || val === 'true' || val === 'yes';
@@ -87,6 +100,7 @@ export function createConsoleDataRouter(): Router {
       canViewSafetyLog: actor.role === 'owner',
       canManageAccess: actor.role === 'owner',
       canSubmitFeedback: actor.role === 'owner' || actor.role === 'astrologer',
+      canEraseUsers: actor.role === 'owner',
     };
     res.json(payload);
   });
@@ -108,7 +122,117 @@ export function createConsoleDataRouter(): Router {
     res.json(overview);
   });
 
+  // 2b) Owner-only Analytics Dashboard (aggregates only; zero question text; backed by analyticsDailyRollups)
+  router.get('/console/data/analytics', async (req, res) => {
+    const actor = await requireConsoleActor(req, res, ['owner']);
+    if (!actor) return;
+
+    const preset = parseStrQuery(req.query.preset) ?? '7d';
+    const from = parseStrQuery(req.query.from);
+    const to = parseStrQuery(req.query.to);
+    const forceRefresh = parseBoolQuery(req.query.refresh);
+    const includeTestData = parseBoolQuery(req.query.includeTestData);
+    const rawExclude = parseStrQuery(req.query.excludeInternal)?.toLowerCase();
+    const excludeInternal =
+      rawExclude === '0' || rawExclude === 'false' || rawExclude === 'no'
+        ? false
+        : rawExclude === '1' || rawExclude === 'true' || rawExclude === 'yes'
+          ? true
+          : !includeTestData;
+
+    try {
+      const dashboard = await getConsoleAnalyticsDashboard({
+        preset,
+        from,
+        to,
+        forceRefresh,
+        excludeInternal,
+      });
+      await recordAdminAudit({
+        actor,
+        action: 'view_analytics_dashboard',
+        filters: {
+          preset,
+          from: from ?? null,
+          to: to ?? null,
+          forceRefresh,
+          excludeInternal,
+        },
+      });
+      res.json(dashboard);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to load analytics dashboard.',
+      });
+    }
+  });
+
+  router.post('/console/data/analytics/refresh', async (req, res) => {
+    const actor = await requireConsoleActor(req, res, ['owner']);
+    if (!actor) return;
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      preset?: unknown;
+      from?: unknown;
+      to?: unknown;
+      includeTestData?: unknown;
+      excludeInternal?: unknown;
+    };
+    const preset = parseStrQuery(body.preset) ?? '7d';
+    const from = parseStrQuery(body.from);
+    const to = parseStrQuery(body.to);
+    const excludeInternal =
+      typeof body.excludeInternal === 'boolean'
+        ? body.excludeInternal
+        : body.includeTestData === true
+          ? false
+          : true;
+
+    try {
+      const dashboard = await getConsoleAnalyticsDashboard({
+        preset,
+        from,
+        to,
+        forceRefresh: true,
+        excludeInternal,
+      });
+      await recordAdminAudit({
+        actor,
+        action: 'refresh_analytics_rollups',
+        filters: {
+          preset,
+          from: from ?? null,
+          to: to ?? null,
+          excludeInternal,
+        },
+      });
+      res.json(dashboard);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to refresh analytics rollups.',
+      });
+    }
+  });
+
   // 3) Users table (50/page cursor pagination, role masked)
+  const ALLOWED_USER_SORT_FIELDS = new Set<ConsoleUserSortField>([
+    'signedUpAt',
+    'lastActiveAt',
+    'source',
+    'campaign',
+    'questionsCount',
+    'purchasesCount',
+    'revenueInr',
+  ]);
+  const parseUserSortBy = (val: unknown): ConsoleUserSortField | undefined => {
+    const s = parseStrQuery(val) as ConsoleUserSortField | undefined;
+    return s && ALLOWED_USER_SORT_FIELDS.has(s) ? s : undefined;
+  };
+  const parseSortDir = (val: unknown): 'asc' | 'desc' | undefined => {
+    const s = parseStrQuery(val)?.toLowerCase();
+    return s === 'asc' || s === 'desc' ? s : undefined;
+  };
+
   router.get('/console/data/users', async (req, res) => {
     const actor = await requireConsoleActor(req, res);
     if (!actor) return;
@@ -117,6 +241,10 @@ export function createConsoleDataRouter(): Router {
     const from = parseStrQuery(req.query.from);
     const to = parseStrQuery(req.query.to);
     const language = parseStrQuery(req.query.language);
+    const source = parseStrQuery(req.query.source);
+    const campaign = parseStrQuery(req.query.campaign);
+    const sortBy = parseUserSortBy(req.query.sortBy);
+    const sortDir = parseSortDir(req.query.sortDir);
     const cursor = parseStrQuery(req.query.cursor);
     const pageSize = parsePageSize(req.query.pageSize);
     const includeTestData = parseBoolQuery(req.query.includeTestData);
@@ -130,6 +258,10 @@ export function createConsoleDataRouter(): Router {
       from,
       to,
       language,
+      source,
+      campaign,
+      sortBy,
+      sortDir,
       includeTestData,
       includeBeta1,
     });
@@ -142,6 +274,10 @@ export function createConsoleDataRouter(): Router {
         from: from ?? null,
         to: to ?? null,
         language: language ?? null,
+        source: source ?? null,
+        campaign: campaign ?? null,
+        sortBy: sortBy ?? null,
+        sortDir: sortDir ?? null,
         includeTestData,
         includeBeta1,
       },
@@ -415,6 +551,10 @@ export function createConsoleDataRouter(): Router {
     const from = parseStrQuery(req.query.from);
     const to = parseStrQuery(req.query.to);
     const language = parseStrQuery(req.query.language);
+    const source = parseStrQuery(req.query.source);
+    const campaign = parseStrQuery(req.query.campaign);
+    const sortBy = parseUserSortBy(req.query.sortBy);
+    const sortDir = parseSortDir(req.query.sortDir);
     const includeTestData = parseBoolQuery(req.query.includeTestData);
     const includeBeta1 = parseBoolQuery(req.query.includeBeta1);
     const bom = parseBoolQuery(req.query.bom);
@@ -426,6 +566,10 @@ export function createConsoleDataRouter(): Router {
         from,
         to,
         language,
+        source,
+        campaign,
+        sortBy,
+        sortDir,
         includeTestData,
         includeBeta1,
       },
@@ -441,6 +585,10 @@ export function createConsoleDataRouter(): Router {
         from: from ?? null,
         to: to ?? null,
         language: language ?? null,
+        source: source ?? null,
+        campaign: campaign ?? null,
+        sortBy: sortBy ?? null,
+        sortDir: sortDir ?? null,
         includeTestData,
         includeBeta1,
         bom,
@@ -531,6 +679,74 @@ export function createConsoleDataRouter(): Router {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(csv);
+  });
+
+  // 9) Owner-only Privacy Erasure by E.164 phone (rate-limited, double-confirmed, hashed audit log)
+  const privacyLookupRateLimit = createRateLimitMiddleware('privacy', {
+    maxRequests: 20,
+    windowMs: 10 * 60_000,
+  });
+  const privacyEraseRateLimit = createRateLimitMiddleware('privacy', {
+    maxRequests: 5,
+    windowMs: 15 * 60_000,
+  });
+
+  router.post('/console/data/privacy/lookup', privacyLookupRateLimit, async (req, res) => {
+    const actor = await requireConsoleActor(req, res, ['owner']);
+    if (!actor) return;
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {phone?: unknown};
+    try {
+      const preview = await lookupUserForPrivacyErasure(body.phone);
+      await recordAdminAudit({
+        actor,
+        action: 'privacy_lookup_user',
+        target: `phone_hash:${computePrivacyHash(preview.phone).slice(0, 16)}`,
+      });
+      res.json(preview);
+    } catch (err) {
+      if (err instanceof PrivacyValidationError) {
+        res.status(err.status).json({error: err.message, code: err.code});
+        return;
+      }
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to look up user data.',
+      });
+    }
+  });
+
+  router.post('/console/data/privacy/erase', privacyEraseRateLimit, async (req, res) => {
+    const actor = await requireConsoleActor(req, res, ['owner']);
+    if (!actor) return;
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      phone?: unknown;
+      confirmPhone?: unknown;
+      confirmText?: unknown;
+    };
+
+    try {
+      const result = await eraseUserByPhone({
+        phone: body.phone,
+        confirmPhone: body.confirmPhone,
+        confirmText: body.confirmText,
+        actor,
+      });
+      await recordAdminAudit({
+        actor,
+        action: 'privacy_erase_user',
+        target: `audit:${result.auditLogId}`,
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof PrivacyValidationError) {
+        res.status(err.status).json({error: err.message, code: err.code});
+        return;
+      }
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'User erasure failed unexpectedly.',
+      });
+    }
   });
 
   return router;

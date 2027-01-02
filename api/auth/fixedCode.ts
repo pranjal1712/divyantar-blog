@@ -12,6 +12,11 @@ import {
   isPhoneInTestPhoneAllowlist,
 } from '../config/launchFlags.ts';
 import {checkPhoneLoginEligibility} from '../storageHealth.ts';
+import {
+  buildUserAttributionWriteFields,
+  extractRequestAttribution,
+  resolveCanonicalUserDocForLogin,
+} from './attributionServer.ts';
 import {issueBetaSessionToken} from './betaSessionToken.ts';
 
 export type AuthMode = 'fixed_code' | 'sms';
@@ -316,6 +321,12 @@ export interface FixedCodeLoginInput {
   code: string;
   clientIp?: string;
   hostHeader?: string;
+  visitorKey?: string | null;
+  firstTouch?: unknown;
+  lastTouch?: unknown;
+  attribution?: unknown;
+  cookieHeader?: string | null;
+  userAgent?: string | null;
 }
 
 export interface FixedCodeLoginDeps {
@@ -337,6 +348,7 @@ export type FixedCodeLoginResult =
       sessionMode: 'firebase_custom_token' | 'beta_token';
       uid: string;
       normalizedPhone: string;
+      isNewUser: boolean;
       isAdmin: boolean;
       isGuide: boolean;
     }
@@ -454,7 +466,42 @@ export async function performFixedCodeLogin(
   // Success — clear failed attempts for this phone
   limiter.clear([phoneKey]);
 
-  const uid = deriveStablePhoneUid(normalizedPhone);
+  // Resolve canonical existing user by phone (or visitor) instead of creating a second record
+  const stableUid = deriveStablePhoneUid(normalizedPhone);
+  let uid = stableUid;
+  let isNewUser = true;
+  let existingData: Record<string, unknown> | null = null;
+  const nowIso = new Date().toISOString();
+  const safeVisitorKey =
+    typeof input.visitorKey === 'string' &&
+    input.visitorKey.trim() &&
+    input.visitorKey.trim() !== 'anon'
+      ? input.visitorKey.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48)
+      : undefined;
+
+  const reqAttr = extractRequestAttribution({
+    body: {
+      firstTouch: input.firstTouch ?? input.attribution ?? null,
+      lastTouch: input.lastTouch ?? null,
+    },
+    cookieHeader: input.cookieHeader,
+    userAgent: input.userAgent,
+  });
+
+  try {
+    const db = getAdminDb();
+    const resolved = await resolveCanonicalUserDocForLogin(db, {
+      normalizedPhone,
+      stableUid,
+      visitorKey: safeVisitorKey,
+    });
+    uid = resolved.canonicalUid;
+    existingData = resolved.existingData;
+    isNewUser = !resolved.preservedExistingUser;
+  } catch {
+    // Best-effort lookup; fall back to deterministic stableUid
+  }
+
   const isAdmin = isPhoneInAdminPhones(normalizedPhone, adminPhonesRaw);
   const isGuide = isAdmin;
 
@@ -499,13 +546,42 @@ export async function performFixedCodeLogin(
     }
   }
 
+  // Persist first-touch (write-once) + last-touch attribution on the canonical user record
+  try {
+    const db = getAdminDb();
+    const attrFields = buildUserAttributionWriteFields({
+      existingData,
+      firstTouch: reqAttr.firstTouch,
+      lastTouch: reqAttr.lastTouch,
+      nowIso,
+    });
+    if (Object.keys(attrFields).length > 0 || !existingData) {
+      await db
+        .collection('users')
+        .doc(uid)
+        .set(
+          {
+            uid,
+            phone: normalizedPhone,
+            lastPhoneLoginAt: nowIso,
+            updatedAt: nowIso,
+            ...(safeVisitorKey && !existingData?.visitorKey ? {visitorKey: safeVisitorKey} : {}),
+            ...(!existingData?.createdAt ? {createdAt: nowIso} : {}),
+            ...attrFields,
+          },
+          {merge: true}
+        );
+    }
+  } catch {
+    // Non-fatal
+  }
+
   if (isAdmin) {
     try {
       if (deps.writeAdminRoleDocsFn) {
         await deps.writeAdminRoleDocsFn(uid, normalizedPhone);
       } else {
         const db = getAdminDb();
-        const nowIso = new Date().toISOString();
         await Promise.all([
           db.collection('admins').doc(uid).set(
             {uid, phone: normalizedPhone, grantedVia: 'ADMIN_PHONES', updatedAt: nowIso},
@@ -530,6 +606,7 @@ export async function performFixedCodeLogin(
     sessionMode,
     uid,
     normalizedPhone,
+    isNewUser,
     isAdmin,
     isGuide,
   };

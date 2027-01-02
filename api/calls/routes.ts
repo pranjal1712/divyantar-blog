@@ -1,18 +1,28 @@
 import {Router, type Request, type Response} from 'express';
 import type {CallListFilter} from '../../src/types/ops.ts';
 import {
+  isAdminToken,
   isGuideOrAdminToken,
   verifyBearerToken,
 } from '../firebaseAdmin.ts';
-import {resolveConsoleActor, verifyConsoleIdToken} from '../console/dataAuth.ts';
+import {
+  resolveConsoleActor,
+  verifyConsoleIdToken,
+  type ConsoleActor,
+} from '../console/dataAuth.ts';
 import {
   GuideCallEntitlementError,
+  GuideCallPaymentRequiredError,
+  OwnerOverrideRequiredError,
+  UnpaidCallScheduleBlockedError,
   cancelCallRequest,
   completeCallRequest,
   createCallRequest,
   deleteUserCallRequests,
+  getCallBookingEligibility,
   getLatestUserCallRequest,
   listCallRequests,
+  listUserCallRequests,
   markCallConfirming,
   markCallWhatsappHandoffShown,
   scheduleCallRequest,
@@ -30,10 +40,18 @@ const VALID_FILTERS = new Set<CallListFilter>([
   'all',
 ]);
 
+interface CallsConsoleAuthz {
+  role: 'owner' | 'astrologer' | 'guide_or_admin';
+  isOwner: boolean;
+  uid: string;
+  email: string;
+  actor: ConsoleActor | null;
+}
+
 async function authorizeCallsConsole(
   req: Request,
   res: Response
-): Promise<{role: string} | null> {
+): Promise<CallsConsoleAuthz | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     res.status(401).json({error: 'Console sign-in required.'});
@@ -45,14 +63,27 @@ async function authorizeCallsConsole(
   if (consoleDecoded) {
     const actor = await resolveConsoleActor(consoleDecoded);
     if (actor && (actor.role === 'owner' || actor.role === 'astrologer')) {
-      return {role: actor.role};
+      return {
+        role: actor.role,
+        isOwner: actor.role === 'owner',
+        uid: actor.uid,
+        email: actor.email,
+        actor,
+      };
     }
   }
 
   // 2) Fallback: App admin/guide custom-claim or ADMIN_PHONES bearer token
   const appDecoded = await verifyBearerToken(authHeader);
   if (appDecoded && isGuideOrAdminToken(appDecoded)) {
-    return {role: 'guide_or_admin'};
+    const owner = isAdminToken(appDecoded);
+    return {
+      role: owner ? 'owner' : 'guide_or_admin',
+      isOwner: owner,
+      uid: appDecoded.uid,
+      email: typeof appDecoded.email === 'string' ? appDecoded.email : '',
+      actor: null,
+    };
   }
 
   if (!consoleDecoded && !appDecoded) {
@@ -69,7 +100,7 @@ export function createCallsRouter(): Router {
 
   /**
    * GET /api/calls/latest
-   * Authenticated user's latest Guide Call request.
+   * Authenticated user's latest Astrologer Call request.
    */
   router.get('/calls/latest', async (req, res) => {
     const decoded = await verifyBearerToken(req.headers.authorization);
@@ -83,8 +114,41 @@ export function createCallsRouter(): Router {
   });
 
   /**
+   * GET /api/calls/my
+   * Authenticated user's full list of Astrologer Call bookings (for My bookings).
+   */
+  router.get('/calls/my', async (req, res) => {
+    const decoded = await verifyBearerToken(req.headers.authorization);
+    if (!decoded) {
+      res.status(401).json({error: 'Authentication required.'});
+      return;
+    }
+
+    const calls = await listUserCallRequests(decoded.uid);
+    res.json({calls});
+  });
+
+  /**
+   * GET /api/calls/eligibility
+   * Returns call booking price, availability, and whether the user holds an unused call entitlement.
+   */
+  router.get('/calls/eligibility', async (req, res) => {
+    const decoded = await verifyBearerToken(req.headers.authorization);
+    if (!decoded) {
+      res.status(401).json({error: 'Authentication required.'});
+      return;
+    }
+
+    const eligibility = await getCallBookingEligibility(decoded.uid);
+    res.json(eligibility);
+  });
+
+  /**
    * POST /api/calls/request
-   * Creates callRequests/{id} via Admin SDK with status "requested" (free during beta).
+   * Creates callRequests/{id} via Admin SDK ONLY when backed by either:
+   * - a verified paid Razorpay purchase for `session_astrologer`, OR
+   * - a valid unused prepaid call entitlement (consumed atomically once).
+   * Unpaid callers receive HTTP 402.
    */
   router.post('/calls/request', async (req, res) => {
     const decoded = await verifyBearerToken(req.headers.authorization);
@@ -102,6 +166,8 @@ export function createCallsRouter(): Router {
       const result = await createCallRequest({
         uid: decoded.uid,
         packId: typeof body.packId === 'string' ? body.packId : null,
+        purchaseId: typeof body.purchaseId === 'string' ? body.purchaseId : null,
+        paymentOrderId: typeof body.paymentOrderId === 'string' ? body.paymentOrderId : null,
         userName: typeof body.userName === 'string' ? body.userName : undefined,
         userPhone:
           typeof decoded.phone_number === 'string'
@@ -109,14 +175,20 @@ export function createCallsRouter(): Router {
             : typeof body.userPhone === 'string'
               ? body.userPhone
               : undefined,
+        birthDetails: body.birthDetails,
+        topic: body.topic,
         windows: body.windows,
         language: body.language,
         question: body.question,
       });
       res.json({ok: true, ...result});
     } catch (err) {
+      if (err instanceof GuideCallPaymentRequiredError) {
+        res.status(402).json({error: err.message, code: err.code});
+        return;
+      }
       if (err instanceof GuideCallEntitlementError) {
-        res.status(403).json({error: err.message});
+        res.status(403).json({error: err.message, code: err.code});
         return;
       }
       res.status(400).json({
@@ -182,6 +254,7 @@ export function createCallsRouter(): Router {
       calls,
       filter,
       role: authz.role,
+      isOwner: authz.isOwner,
     });
   });
 
@@ -209,13 +282,32 @@ export function createCallsRouter(): Router {
     >;
 
     try {
-      const result = await scheduleCallRequest(req.params.callId, {
-        scheduledAt: typeof body.scheduledAt === 'string' ? body.scheduledAt : '',
-        meetLink: typeof body.meetLink === 'string' ? body.meetLink : '',
-        guideName: typeof body.guideName === 'string' ? body.guideName : '',
-      });
+      const result = await scheduleCallRequest(
+        req.params.callId,
+        {
+          scheduledAt: typeof body.scheduledAt === 'string' ? body.scheduledAt : '',
+          meetLink: typeof body.meetLink === 'string' ? body.meetLink : '',
+          guideName: typeof body.guideName === 'string' ? body.guideName : '',
+          ownerOverride: body.ownerOverride === true,
+          overrideReason: typeof body.overrideReason === 'string' ? body.overrideReason : undefined,
+        },
+        {
+          uid: authz.uid,
+          email: authz.email,
+          role: authz.role,
+          isOwner: authz.isOwner,
+          consoleActor: authz.actor,
+        }
+      );
       res.json({ok: true, ...result});
     } catch (err) {
+      if (
+        err instanceof UnpaidCallScheduleBlockedError ||
+        err instanceof OwnerOverrideRequiredError
+      ) {
+        res.status(403).json({error: err.message, code: err.code});
+        return;
+      }
       res.status(400).json({
         error: err instanceof Error ? err.message : 'Unable to schedule call.',
       });

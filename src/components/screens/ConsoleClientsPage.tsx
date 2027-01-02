@@ -204,7 +204,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                   <p className="text-sm text-[#5A5248] mt-0.5">
                     {detail.profile.phone || 'Phone not on file'} · {detail.profile.city}
                   </p>
-                  <p className="text-xs text-[#8A8075] mt-1 font-mono">UID: {detail.profile.uid}</p>
+                  <p className="text-xs text-[#5C5348] mt-1 font-mono">UID: {detail.profile.uid}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <span className="px-3 py-1 rounded-full text-xs font-medium bg-[#F4EFE6] text-[#4E463D]">
@@ -224,7 +224,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
 
               {detail.profile.contextChips.length > 0 && (
                 <div className="mt-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8075] mb-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C5348] mb-1.5">
                     Context
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -249,7 +249,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
               {detail.profile.intakeAnswers &&
                 Object.keys(detail.profile.intakeAnswers).length > 0 && (
                   <div className="mt-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8075] mb-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C5348] mb-1.5">
                       Deeper intake answers
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -268,7 +268,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
 
               {detail.chartSummaryChips.length > 0 && (
                 <div className="mt-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8075] mb-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C5348] mb-1.5">
                     Chart summary (plain words)
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -292,7 +292,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                   <h3 className="text-sm font-semibold text-[#1B1917]">
                     Private guide notes
                   </h3>
-                  <span className="text-[11px] text-[#8A8075]">Guide/admin only</span>
+                  <span className="text-[11px] text-[#5C5348]">Guide/admin only</span>
                 </div>
                 <textarea
                   value={noteDraft}
@@ -303,7 +303,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                   className="w-full rounded-xl border border-[#DDD3C1] bg-[#FCFBF8] p-3 text-sm text-[#1B1917] focus:outline-none focus:border-[#B47B34]"
                 />
                 <div className="flex items-center justify-between mt-3">
-                  <span className="text-[11px] text-[#8A8075]">
+                  <span className="text-[11px] text-[#5C5348]">
                     {detail.guideNote?.updatedAt
                       ? `Updated ${formatIstDateTime(detail.guideNote.updatedAt)} by ${detail.guideNote.updatedBy}`
                       : 'Not saved yet'}
@@ -327,7 +327,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                   <h3 className="text-sm font-semibold text-[#1B1917]">
                     Refunds (manual placeholder)
                   </h3>
-                  <span className="text-[11px] text-[#8A8075]">Records only · no payout</span>
+                  <span className="text-[11px] text-[#5C5348]">Records only · no payout</span>
                 </div>
                 <div className="space-y-2.5">
                   {detail.orders.length > 0 && (
@@ -356,7 +356,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                     type="button"
                     disabled={recordingRefund}
                     onClick={() => void handleMarkRefund()}
-                    className="px-4 py-2 rounded-xl border border-[#B47B34] text-[#8A5F24] hover:bg-[#FAF3E6] text-xs font-semibold disabled:opacity-50"
+                    className="px-4 py-2 rounded-xl border border-[#B47B34] text-[#7A5119] hover:bg-[#FAF3E6] text-xs font-semibold disabled:opacity-50"
                   >
                     {recordingRefund ? 'Recording…' : 'Mark refund requested'}
                   </button>
@@ -365,7 +365,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
 
                 {detail.refundRequests.length > 0 && (
                   <div className="mt-4 pt-3 border-t border-[#EFE8DA] space-y-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8075]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C5348]">
                       Recorded refund requests ({detail.refundRequests.length})
                     </p>
                     {detail.refundRequests.map((ref) => (
@@ -379,7 +379,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                             {ref.status}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#786E62] mt-0.5">
+                        <p className="text-[11px] text-[#5C5348] mt-0.5">
                           {ref.orderId ? `Order ${ref.orderId} · ` : ''}
                           {formatIstDateTime(ref.createdAt)} · by {ref.recordedBy}
                         </p>
@@ -396,7 +396,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                 Clarity Packs ({detail.packs.length})
               </h3>
               {detail.packs.length === 0 ? (
-                <p className="text-xs text-[#786E62]">No Clarity Packs yet.</p>
+                <p className="text-xs text-[#5C5348]">No Clarity Packs yet.</p>
               ) : (
                 <div className="space-y-3">
                   {detail.packs.map(({pack, completedSteps, totalSteps, completionPct}) => (
@@ -433,7 +433,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                         </div>
                         <a
                           href={`/console/review?packId=${encodeURIComponent(pack.id)}`}
-                          className="text-[11px] font-medium text-[#8A5F24] hover:underline mt-1.5 inline-block"
+                          className="text-[11px] font-medium text-[#7A5119] hover:underline mt-1.5 inline-block"
                         >
                           Open in review queue →
                         </a>
@@ -450,7 +450,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                 Report reality-testing feedback ({detail.reportFeedback.length})
               </h3>
               {detail.reportFeedback.length === 0 ? (
-                <p className="text-xs text-[#786E62]">
+                <p className="text-xs text-[#5C5348]">
                   No section accuracy ratings submitted yet.
                 </p>
               ) : (
@@ -476,7 +476,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                           >
                             {FEEDBACK_RATING_LABELS[fb.rating] ?? fb.rating}
                           </span>
-                          <span className="text-[11px] text-[#786E62]">
+                          <span className="text-[11px] text-[#5C5348]">
                             {formatIstDateTime(fb.createdAt)}
                           </span>
                         </div>
@@ -484,7 +484,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                       {fb.comment && (
                         <p className="text-[#3F3932] mt-1.5">“{fb.comment}”</p>
                       )}
-                      <p className="text-[11px] text-[#786E62] mt-1 font-mono">
+                      <p className="text-[11px] text-[#5C5348] mt-1 font-mono">
                         Pack: {fb.packId}
                       </p>
                     </div>
@@ -500,12 +500,12 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                   <h3 className="text-sm font-semibold text-[#1B1917]">
                     Moods (last 14 days)
                   </h3>
-                  <span className="text-xs font-medium text-[#8A5F24] tabular-nums">
+                  <span className="text-xs font-medium text-[#7A5119] tabular-nums">
                     Current streak: {detail.streak} days
                   </span>
                 </div>
                 {detail.moodsLast14Days.length === 0 ? (
-                  <p className="text-xs text-[#786E62]">No mood check-ins in the last 14 days.</p>
+                  <p className="text-xs text-[#5C5348]">No mood check-ins in the last 14 days.</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {detail.moodsLast14Days.map((m) => (
@@ -514,7 +514,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                         className="px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#EAE2D3] text-xs"
                       >
                         <span className="font-semibold text-[#1B1917]">{m.mood}</span>
-                        <span className="text-[#786E62] ml-1.5 tabular-nums">{m.dateIst}</span>
+                        <span className="text-[#5C5348] ml-1.5 tabular-nums">{m.dateIst}</span>
                       </div>
                     ))}
                   </div>
@@ -526,7 +526,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                   Orders ({detail.orders.length})
                 </h3>
                 {detail.orders.length === 0 ? (
-                  <p className="text-xs text-[#786E62]">No orders recorded.</p>
+                  <p className="text-xs text-[#5C5348]">No orders recorded.</p>
                 ) : (
                   <div className="space-y-2">
                     {detail.orders.map((ord) => (
@@ -543,13 +543,13 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-[#786E62] mt-0.5">
+                          <p className="text-[11px] text-[#5C5348] mt-0.5">
                             {ord.id} · {formatIstDateTime(ord.createdAt)}
                           </p>
                         </div>
                         <div className="text-right">
                           <p className="font-semibold tabular-nums text-[#1B1917]">Free</p>
-                          <p className="text-[11px] text-[#786E62]">{ord.status}</p>
+                          <p className="text-[11px] text-[#5C5348]">{ord.status}</p>
                         </div>
                       </div>
                     ))}
@@ -564,7 +564,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                 Call requests ({detail.callRequests.length})
               </h3>
               {detail.callRequests.length === 0 ? (
-                <p className="text-xs text-[#786E62]">No guide call requests.</p>
+                <p className="text-xs text-[#5C5348]">No guide call requests.</p>
               ) : (
                 <div className="space-y-2.5">
                   {detail.callRequests.map((c) => (
@@ -576,7 +576,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                         <span className="font-semibold text-[#1B1917]">
                           {c.language} · {c.status}
                         </span>
-                        <span className="text-[#786E62]">
+                        <span className="text-[#5C5348]">
                           {c.scheduledAt
                             ? `Scheduled: ${formatIstDateTime(c.scheduledAt)} IST`
                             : `Requested ${formatIstDateTime(c.createdAt)}`}
@@ -600,7 +600,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                 Ask Divyantar history ({detail.asks.length})
               </h3>
               {detail.asks.length === 0 ? (
-                <p className="text-xs text-[#786E62]">No questions asked yet.</p>
+                <p className="text-xs text-[#5C5348]">No questions asked yet.</p>
               ) : (
                 <div className="space-y-2.5">
                   {detail.asks.map((ask) => (
@@ -629,7 +629,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                               {ask.writerModel}
                             </span>
                           )}
-                          <span className="text-[11px] text-[#786E62] tabular-nums">
+                          <span className="text-[11px] text-[#5C5348] tabular-nums">
                             {ask.dateIst}
                           </span>
                         </div>
@@ -652,7 +652,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                 Daily Notes ({detail.dailyNotes?.length ?? 0})
               </h3>
               {!detail.dailyNotes || detail.dailyNotes.length === 0 ? (
-                <p className="text-xs text-[#786E62]">No daily notes opened yet.</p>
+                <p className="text-xs text-[#5C5348]">No daily notes opened yet.</p>
               ) : (
                 <div className="space-y-2.5">
                   {detail.dailyNotes.map((dn) => (
@@ -671,7 +671,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                               Action: {dn.actionWriterModel}
                             </span>
                           )}
-                          <span className="text-[11px] text-[#786E62] tabular-nums">
+                          <span className="text-[11px] text-[#5C5348] tabular-nums">
                             {dn.dateIst}
                           </span>
                         </div>
@@ -689,7 +689,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                 Archived queue items ({detail.waItems.length})
               </h3>
               {detail.waItems.length === 0 ? (
-                <p className="text-xs text-[#786E62]">All active reminders are delivered via Web Push + in-app banners.</p>
+                <p className="text-xs text-[#5C5348]">All active reminders are delivered via Web Push + in-app banners.</p>
               ) : (
                 <div className="space-y-2">
                   {detail.waItems.map((w) => (
@@ -771,13 +771,13 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
             <tbody className="divide-y divide-[#EFE8DA]">
               {loadingList ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-xs text-[#786E62]">
+                  <td colSpan={6} className="px-4 py-8 text-center text-xs text-[#5C5348]">
                     Loading clients…
                   </td>
                 </tr>
               ) : clients.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-xs text-[#786E62]">
+                  <td colSpan={6} className="px-4 py-8 text-center text-xs text-[#5C5348]">
                     No clients matched your search yet.
                   </td>
                 </tr>
@@ -786,7 +786,7 @@ const ConsoleClientsInner: React.FC<ConsoleClientsInnerProps> = ({user, initialU
                   <tr key={c.uid} className="hover:bg-[#FAF6F0]">
                     <td className="px-4 py-3">
                       <p className="font-semibold text-[#1B1917]">{c.name}</p>
-                      <p className="text-xs text-[#786E62]">
+                      <p className="text-xs text-[#5C5348]">
                         {c.phone || c.uid.slice(0, 12)}
                         {c.city ? ` · ${c.city}` : ''}
                       </p>

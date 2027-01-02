@@ -84,8 +84,8 @@ export const PublicHindiLandingPage: React.FC = () => {
           </h1>
 
           <p className="mx-auto mt-3 max-w-[560px] text-[15px] leading-relaxed text-[#D4D5EE] sm:text-[17px]">
-            आपकी सटीक जन्म कुंडली → करियर, धन और विवाह के सबसे अनुकूल महीने, और व्यावहारिक कदम।
-            पहला उत्तर मुफ़्त।
+            आपकी असली जन्म कुंडली से जानें काम, शादी और पैसों के लिए सही महीने कौन से हैं, और क्या
+            कदम उठाना है। पहला जवाब मुफ़्त है।
           </p>
 
           <div className="mx-auto mt-5 max-w-[560px]">
@@ -148,7 +148,7 @@ export const PublicHindiLandingPage: React.FC = () => {
             </div>
 
             <p className="mt-3.5 text-[12px] text-[#9EA2CC]">
-              कोई कॉल नहीं। शुरुआत के लिए लॉगिन नहीं। पूर्णतः निजी।
+              कोई कॉल नहीं। शुरुआत के लिए लॉगिन नहीं। पूरी तरह निजी।
             </p>
           </div>
         </div>
@@ -159,21 +159,21 @@ export const PublicHindiLandingPage: React.FC = () => {
         <div className="mx-auto max-w-[960px] px-4 sm:px-6">
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-white/10 bg-[#12163D]/78 p-5">
-              <h2 className="text-base font-semibold text-[#F7B84F]">स्पष्ट महीने, अस्पष्ट बातें नहीं</h2>
+              <h2 className="text-base font-semibold text-[#F7B84F]">पक्की तारीख़ें, गोलमोल बातें नहीं</h2>
               <p className="mt-2 text-sm text-[#D4D5EE]">
-                विंशोत्तरी दशा और गोचर से पता चलता है कि कौन से महीने अनुकूल हैं और कब तैयारी करनी है।
+                विंशोत्तरी दशा और गोचर से सीधे पता चलता है कि कौन से महीने साथ देंगे और कब रुकना है।
               </p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-[#12163D]/78 p-5">
-              <h2 className="text-base font-semibold text-[#6FE3A5]">व्यावहारिक अगले कदम</h2>
+              <h2 className="text-base font-semibold text-[#6FE3A5]">काम आने वाले कदम</h2>
               <p className="mt-2 text-sm text-[#D4D5EE]">
-                हर उत्तर में सरल कुंडली तर्क के साथ स्पष्ट कदम मिलते हैं जिन पर आप तुरंत अमल कर सकते हैं।
+                हर जवाब में सरल कुंडली आधार और ऐसे साफ कदम मिलते हैं जिन पर आप आज से काम कर सकते हैं।
               </p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-[#12163D]/78 p-5">
-              <h2 className="text-base font-semibold text-[#FBF5E6]">कोई डर नहीं, कोई उपाय बिक्री नहीं</h2>
+              <h2 className="text-base font-semibold text-[#FBF5E6]">कोई डर नहीं। कोई रत्न नहीं बेचना।</h2>
               <p className="mt-2 text-sm text-[#D4D5EE]">
-                तीसरी पीढ़ी के वैदिक ज्योतिषी के मार्गदर्शन और IIT व ISB पेशेवरों के साथ निर्मित।
+                हमारे ज्योतिषी तीन पीढ़ियों से यही काम कर रहे हैं। ऐप IIT और ISB के लोगों ने बनाया है।
               </p>
             </div>
           </div>
@@ -218,7 +218,7 @@ export const PublicHindiLandingPage: React.FC = () => {
       <section className="bg-[#0E1030] py-14">
         <div className="mx-auto max-w-[1040px] px-4 sm:px-6">
           <h2 className="text-2xl font-semibold text-[#FBF5E6] sm:text-3xl">
-            मुफ़्त शुरुआत करें। गहराई के लिए ही भुगतान करें।
+            शुरुआत मुफ़्त है। आगे जितना चाहिए, उसी के पैसे दें।
           </h2>
           <div className="mt-6 grid gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-[#4FCB8A]/35 bg-[#12163D]/80 p-5">
@@ -227,12 +227,12 @@ export const PublicHindiLandingPage: React.FC = () => {
               </p>
               <p className="mt-2 text-3xl font-semibold text-[#FBF5E6]">₹0</p>
               <p className="mt-2 text-sm text-[#D4D5EE]">
-                पहला प्रश्न मुफ़्त और 15-दिन का दिशा मार्गदर्शन।
+                पहला सवाल और 15 दिन की दिशा बिल्कुल मुफ़्त।
               </p>
             </div>
             <div className="rounded-2xl border border-[#F2A93B]/35 bg-[#12163D]/80 p-5">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#F7B84F]">
-                प्रश्न पैक
+                सवाल पैक
               </p>
               <p className="mt-2 text-3xl font-semibold text-[#FBF5E6]">
                 {QUESTION_PACK_PRICES.pack1.formatted}{' '}
@@ -241,12 +241,12 @@ export const PublicHindiLandingPage: React.FC = () => {
                 </span>
               </p>
               <p className="mt-2 text-sm text-[#D4D5EE]">
-                1, 3 या 10 कुंडली प्रश्न — 12 महीने तक मान्य।
+                1, 3 या 10 कुंडली सवाल। 12 महीने तक मान्य।
               </p>
             </div>
             <div className="rounded-2xl border border-white/14 bg-[#12163D]/80 p-5">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#B9BBDD]">
-                वार्षिक व कपल रिपोर्ट
+                वार्षिक व जोड़ी रिपोर्ट
               </p>
               <p className="mt-2 text-3xl font-semibold text-[#FBF5E6]">
                 {REPORT_PRICES.yearly.formatted}{' '}
@@ -255,7 +255,7 @@ export const PublicHindiLandingPage: React.FC = () => {
                 </span>
               </p>
               <p className="mt-2 text-sm text-[#D4D5EE]">
-                पूरे 12 महीने की व्यक्तिगत योजना या जोड़ी अनुकूलता रिपोर्ट।
+                पूरे 12 महीने की वार्षिक रिपोर्ट या जोड़ी मिलान रिपोर्ट। एक बार भुगतान।
               </p>
             </div>
           </div>

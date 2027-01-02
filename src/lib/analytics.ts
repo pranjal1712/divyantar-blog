@@ -1,6 +1,6 @@
-import {LAUNCH_DEFAULTS} from '../../api/config/launchDefaults';
-import {shouldLoadAnalyticsOnPath} from '../../config/publicSeo';
-import {captureLandingAttribution, getLandingAttribution} from './landingAttribution';
+import {LAUNCH_DEFAULTS} from '../../api/config/launchDefaults.ts';
+import {shouldLoadAnalyticsOnPath} from '../../config/publicSeo.ts';
+import {captureLandingAttribution, getLandingAttribution} from './landingAttribution.ts';
 
 export const GA4_MEASUREMENT_ID = LAUNCH_DEFAULTS.GA4_MEASUREMENT_ID;
 export const META_PIXEL_ID = LAUNCH_DEFAULTS.META_PIXEL_ID;
@@ -35,9 +35,60 @@ export type AnalyticsEventParams = Record<string, AnalyticsParamValue | undefine
  * NEVER leak into analytics or Meta Pixel.
  */
 const FORBIDDEN_PII_KEY_RE =
-  /phone|mobile|name|dob|birth|time|place|city|lat|lon|lng|question_text|questionText|rawQuestion|prompt|query|email|otp|code|password|token|address|health|medical|symptom|emotion|mood|distress|crisis|fbclid|utm_/i;
+  /phone|mobile|name|dob|birth|time|place|city|lat|lon|lng|question_text|questionText|rawQuestion|answer|prompt|query|email|otp|code|password|token|address|health|medical|symptom|emotion|mood|distress|crisis|fbclid|utm_|^em$|^ph$|^fn$|^ln$|^db$|^ct$|^st$|^zp$|external_id/i;
 
 const META_SAFE_CONTENT_NAME_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+
+export const META_PIXEL_ALLOWED_PARAM_KEYS = [
+  'value',
+  'currency',
+  'content_name',
+  'content_type',
+  'event_id',
+  'num_items',
+] as const;
+
+const ALLOWED_META_CONTENT_TYPES = new Set(['product', 'service', 'subscription']);
+const META_COMPLETE_REGISTRATION_STORAGE_KEY = 'dv_meta_cr_v1';
+
+const firedCompleteRegistrationKeys = new Set<string>();
+const firedMetaEventIds = new Set<string>();
+
+function readStoredCompleteRegistrationKeys(): Set<string> {
+  const out = new Set<string>();
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return out;
+    const raw = window.localStorage.getItem(META_COMPLETE_REGISTRATION_STORAGE_KEY);
+    if (!raw) return out;
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (typeof item === 'string' && item.trim()) out.add(item.trim());
+      }
+    }
+  } catch {
+    // Ignore storage read failures in private/restricted browsers
+  }
+  return out;
+}
+
+function hasFiredCompleteRegistration(guardKey: string): boolean {
+  if (firedCompleteRegistrationKeys.has(guardKey)) return true;
+  return readStoredCompleteRegistrationKeys().has(guardKey);
+}
+
+function markCompleteRegistrationFired(guardKey: string): void {
+  firedCompleteRegistrationKeys.add(guardKey);
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const stored = readStoredCompleteRegistrationKeys();
+    stored.add(guardKey);
+    const trimmed = Array.from(stored).slice(-25);
+    window.localStorage.setItem(META_COMPLETE_REGISTRATION_STORAGE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Non-blocking storage write
+  }
+}
 
 declare global {
   interface Window {
@@ -56,7 +107,16 @@ export function sanitizeAnalyticsParams(
   const out: Record<string, AnalyticsParamValue> = {};
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null) continue;
-    if (key === 'meta_event_id' || key === 'event_id') continue;
+    if (
+      key === 'meta_event_id' ||
+      key === 'meta_purchase_event_id' ||
+      key === 'event_id' ||
+      key === 'registration_guard_key' ||
+      key === 'is_new_user' ||
+      key === 'is_first_charge'
+    ) {
+      continue;
+    }
     if (FORBIDDEN_PII_KEY_RE.test(key)) continue;
     if (key === 'question' || key === 'text' || key === 'input') continue;
     if (typeof value === 'string') {
@@ -76,14 +136,16 @@ export interface MetaPixelSafeParams {
   value?: number;
   currency?: 'INR';
   content_name?: string;
+  content_type?: 'product' | 'service' | 'subscription';
+  num_items?: number;
 }
 
 /**
  * Strict allowlist sanitizer for Meta Pixel parameters.
- * ONLY permits `{ value, currency: 'INR', content_name }` where `content_name` is a
- * catalog item/plan slug (e.g. `pack_3`, `report_yearly`, `sub_plus`, `sub_family`).
- * NEVER forwards question text, names, phones, birth details, health/emotional text,
- * landing paths, or UTM/fbclid parameters to Meta.
+ * ONLY permits keys from `META_PIXEL_ALLOWED_PARAM_KEYS`
+ * (`value`, `currency`, `content_name`, `content_type`, `num_items`; `event_id` goes via `eventID`).
+ * NEVER forwards question/answer text, names, phones, emails, birth details,
+ * health/emotional text, advanced matching (`em`/`ph`), landing paths, or UTM/fbclid params.
  */
 export function sanitizeMetaPixelParams(
   raw?: Record<string, unknown>
@@ -109,6 +171,17 @@ export function sanitizeMetaPixelParams(
     if (META_SAFE_CONTENT_NAME_RE.test(trimmed)) {
       out.content_name = trimmed;
     }
+  }
+  if (typeof raw.content_type === 'string' && ALLOWED_META_CONTENT_TYPES.has(raw.content_type)) {
+    out.content_type = raw.content_type as MetaPixelSafeParams['content_type'];
+  }
+  if (
+    typeof raw.num_items === 'number' &&
+    Number.isInteger(raw.num_items) &&
+    raw.num_items > 0 &&
+    raw.num_items <= 100
+  ) {
+    out.num_items = raw.num_items;
   }
   return out;
 }
@@ -140,6 +213,11 @@ export function trackMetaEvent(
       typeof eventId === 'string'
         ? eventId.trim().replace(/[^a-zA-Z0-9._:-]/g, '').slice(0, 100)
         : '';
+    if (safeEventId && (eventName === 'Purchase' || eventName === 'Subscribe')) {
+      const dedupeKey = `${eventName}:${safeEventId}`;
+      if (firedMetaEventIds.has(dedupeKey)) return;
+      firedMetaEventIds.add(dedupeKey);
+    }
     if (eventName === 'PageView' || eventName === 'Lead' || eventName === 'CompleteRegistration') {
       if (safeEventId) {
         window.fbq('track', eventName, {}, {eventID: safeEventId});
@@ -205,6 +283,14 @@ export function trackAnalyticsEvent(
   if (eventName === 'start_free_click') {
     trackMetaEvent('Lead', undefined, rawEventId, explicitPathname);
   } else if (eventName === 'login_success') {
+    // Fire CompleteRegistration once per user, on first login only (guarded with a flag)
+    if (params?.is_new_user === false) return;
+    const guardKey =
+      typeof params?.registration_guard_key === 'string' && params.registration_guard_key.trim()
+        ? params.registration_guard_key.trim().slice(0, 80)
+        : 'default_user';
+    if (hasFiredCompleteRegistration(guardKey)) return;
+    markCompleteRegistrationFired(guardKey);
     trackMetaEvent('CompleteRegistration', undefined, rawEventId, explicitPathname);
   } else if (eventName === 'checkout_open') {
     trackMetaEvent(
@@ -235,25 +321,30 @@ export function trackAnalyticsEvent(
       explicitPathname
     );
   } else if (eventName === 'subscribe_success') {
-    trackMetaEvent(
-      'Subscribe',
-      {
-        value: typeof params?.value === 'number' ? params.value : undefined,
-        currency: 'INR',
-        content_name:
-          typeof params?.item_key === 'string'
-            ? params.item_key
-            : typeof params?.plan_key === 'string'
-              ? params.plan_key
-              : typeof params?.plan === 'string'
-                ? params.plan
-                : typeof params?.content_name === 'string'
-                  ? params.content_name
-                  : undefined,
-      },
-      rawEventId,
-      explicitPathname
-    );
+    const contentName =
+      typeof params?.item_key === 'string'
+        ? params.item_key
+        : typeof params?.plan_key === 'string'
+          ? params.plan_key
+          : typeof params?.plan === 'string'
+            ? params.plan
+            : typeof params?.content_name === 'string'
+              ? params.content_name
+              : undefined;
+    const subParams = {
+      value: typeof params?.value === 'number' ? params.value : undefined,
+      currency: 'INR' as const,
+      content_name: contentName,
+    };
+    const purchaseEventId =
+      typeof params?.meta_purchase_event_id === 'string'
+        ? params.meta_purchase_event_id
+        : undefined;
+    // For verified subscription first charge, send Purchase (deduped by Razorpay payment id) plus Subscribe
+    if (params?.is_first_charge === true || purchaseEventId) {
+      trackMetaEvent('Purchase', subParams, purchaseEventId, explicitPathname);
+    }
+    trackMetaEvent('Subscribe', subParams, rawEventId, explicitPathname);
   }
 }
 
@@ -271,7 +362,11 @@ function normalizeAnalyticsPath(pagePath: string): string {
  * 1) Skips the initial landing path already recorded by inline gtag('config') / fbq('track','PageView').
  * 2) Deduplicates consecutive calls for the same normalized path.
  */
-export function trackPageView(pagePath: string, pageTitle?: string): void {
+export function trackPageView(
+  pagePath: string,
+  pageTitle?: string,
+  opts?: {skipInitialMetaDuplicate?: boolean}
+): void {
   if (typeof window === 'undefined') return;
   const cleanPath = normalizeAnalyticsPath(pagePath);
   if (!isAnalyticsAllowedForCurrentPath(cleanPath)) return;
@@ -280,8 +375,16 @@ export function trackPageView(pagePath: string, pageTitle?: string): void {
   captureLandingAttribution(cleanPath);
 
   // Meta Pixel SPA PageView (guarded against double initial PageView)
-  if (lastTrackedMetaPagePath === null && window.__dvMetaInitialPath) {
-    const initialMetaPath = normalizeAnalyticsPath(window.__dvMetaInitialPath);
+  const initialMetaPath = window.__dvMetaInitialPath
+    ? normalizeAnalyticsPath(window.__dvMetaInitialPath)
+    : null;
+  if (
+    opts?.skipInitialMetaDuplicate &&
+    initialMetaPath &&
+    (lastTrackedMetaPagePath === null || lastTrackedMetaPagePath === initialMetaPath)
+  ) {
+    lastTrackedMetaPagePath = cleanPath;
+  } else if (lastTrackedMetaPagePath === null && initialMetaPath) {
     if (initialMetaPath === cleanPath) {
       lastTrackedMetaPagePath = cleanPath;
     } else {
@@ -316,9 +419,22 @@ export function trackPageView(pagePath: string, pageTitle?: string): void {
   );
 }
 
+export function resetMetaPixelGuardsForTest(): void {
+  firedCompleteRegistrationKeys.clear();
+  firedMetaEventIds.clear();
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(META_COMPLETE_REGISTRATION_STORAGE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function resetLastTrackedPageViewForTest(): void {
   lastTrackedPagePath = null;
   lastTrackedMetaPagePath = null;
+  resetMetaPixelGuardsForTest();
 }
 
 /**

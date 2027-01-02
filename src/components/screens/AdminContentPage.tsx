@@ -1,8 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {onAuthStateChanged, type User} from 'firebase/auth';
 import {api, type AdminContentStatusResponse} from '../../lib/api';
-import {auth} from '../../lib/firebase';
-import {isPreviewDevEnvironment} from '../../lib/previewEnv';
+import {ConsoleAuthGate, useConsoleAuth} from '../console/ConsoleAuthGate';
 import {
   CONTENT_COLLECTIONS,
   type AnyContentRow,
@@ -10,8 +8,6 @@ import {
   type ContentStatus,
   type ContextQuestionOption,
 } from '../../types/content';
-
-const ADMIN_EMAIL = 'ankit.iitv@gmail.com';
 const SITUATION_OPTIONS = ['career', 'love', 'money', 'family', 'decision', 'stuck'] as const;
 const RATING_AREAS = ['career', 'love', 'money', 'energy'] as const;
 const RANGE_OPTIONS = ['today', 'week', 'month'] as const;
@@ -669,10 +665,9 @@ function parseOptionsList(text: string): ContextQuestionOption[] {
 }
 
 export const AdminContentPage: React.FC = () => {
-  const isDevPreview = isPreviewDevEnvironment();
-  const [authChecked, setAuthChecked] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const authState = useConsoleAuth({adminOnly: true});
+  const authChecked = authState.authReady;
+  const canAccess = authState.canAccess;
 
   const [statusInfo, setStatusInfo] = useState<AdminContentStatusResponse | null>(null);
   const [activeCollection, setActiveCollection] = useState<ContentCollectionName>(() => {
@@ -698,41 +693,13 @@ export const AdminContentPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (u) => {
-      setUser(u);
-      if (!u) {
-        setIsAdmin(false);
-        setAuthChecked(true);
-        return;
-      }
-      try {
-        const tokenRes = await u.getIdTokenResult();
-        const claims = tokenRes.claims;
-        const ok =
-          claims.role === 'admin' ||
-          claims.admin === true ||
-          (u.email === ADMIN_EMAIL && u.emailVerified);
-        setIsAdmin(ok);
-      } catch {
-        setIsAdmin(false);
-      } finally {
-        setAuthChecked(true);
-      }
-    });
-    return () => unsub();
-  }, []);
-
-  const canAccess = isAdmin || isDevPreview;
-
   const getToken = useCallback(async (): Promise<string | null> => {
-    if (!user) return null;
     try {
-      return await user.getIdToken();
+      return await authState.getIdToken();
     } catch {
       return null;
     }
-  }, [user]);
+  }, [authState]);
 
   const loadStatusAndCollection = useCallback(
     async (col: ContentCollectionName) => {
@@ -893,30 +860,15 @@ export const AdminContentPage: React.FC = () => {
     });
   }, [rows, search, statusFilter]);
 
-  if (!authChecked) {
+  if (!authChecked || !canAccess) {
     return (
-      <div className="min-h-screen bg-[#FAF7F0] text-[#1C1F4D] flex items-center justify-center p-6">
-        Checking permissions…
-      </div>
-    );
-  }
-
-  if (!canAccess) {
-    return (
-      <div className="min-h-screen bg-[#FAF7F0] text-[#1C1F4D] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-[#E6DFD1] rounded-2xl p-6 shadow-sm">
-          <h1 className="text-xl font-semibold">Admin access required</h1>
-          <p className="text-sm text-[#5B5F7A] mt-2">
-            Sign in with an admin account to manage Divyantar content collections.
-          </p>
-          <a
-            href="/"
-            className="inline-block mt-4 px-4 py-2 rounded-xl bg-[#1C1F4D] text-white text-sm font-medium"
-          >
-            Back to app
-          </a>
-        </div>
-      </div>
+      <ConsoleAuthGate
+        authState={authState}
+        loadingLabel="Checking permissions…"
+        noAccessDetail="Sign in with an admin account to manage Divyantar content collections."
+      >
+        {null}
+      </ConsoleAuthGate>
     );
   }
 
@@ -928,7 +880,7 @@ export const AdminContentPage: React.FC = () => {
         {/* Header */}
         <div className="bg-white border border-[#E6DFD1] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="text-xs uppercase tracking-wider text-[#8C6D23] font-semibold">
+            <div className="text-xs uppercase tracking-wider text-[#735613] font-semibold">
               Divyantar Admin · Content Store
             </div>
             <h1 className="text-2xl font-serif font-semibold mt-0.5">
@@ -937,7 +889,7 @@ export const AdminContentPage: React.FC = () => {
             <p className="text-sm text-[#5B5F7A] mt-1">
               Server caches content for 10 minutes. All seeded rows start as DRAFT.
               {statusInfo && (
-                <span className="ml-2 text-xs text-[#7B7F98]">
+                <span className="ml-2 text-xs text-[#555972]">
                   · Mode: <b>{statusInfo.storageMode}</b> · Loaded:{' '}
                   {new Date(statusInfo.loadedAt).toLocaleTimeString()}
                 </span>
@@ -1023,7 +975,7 @@ export const AdminContentPage: React.FC = () => {
                 {COLLECTION_META[col].title}
                 {typeof count === 'number' && (
                   <span
-                    className={`ml-1.5 text-xs ${active ? 'text-[#F2C96B]' : 'text-[#7A7E99]'}`}
+                    className={`ml-1.5 text-xs ${active ? 'text-[#F2C96B]' : 'text-[#555972]'}`}
                   >
                     ({count})
                   </span>
@@ -1084,7 +1036,7 @@ export const AdminContentPage: React.FC = () => {
                   <tr>
                     <td
                       colSpan={meta.columns.length + 3}
-                      className="px-4 py-8 text-center text-[#7A7E99]"
+                      className="px-4 py-8 text-center text-[#555972]"
                     >
                       Loading rows…
                     </td>
@@ -1093,7 +1045,7 @@ export const AdminContentPage: React.FC = () => {
                   <tr>
                     <td
                       colSpan={meta.columns.length + 3}
-                      className="px-4 py-8 text-center text-[#7A7E99]"
+                      className="px-4 py-8 text-center text-[#555972]"
                     >
                       No matching rows in {activeCollection}.
                     </td>

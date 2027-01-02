@@ -109,7 +109,13 @@ export type AnalyticsEventName =
   | 'hero_submit'
   | 'birth_details_done'
   | 'first_answer_shown'
-  | 'call_whatsapp_handoff_click';
+  | 'call_whatsapp_handoff_click'
+  | 'booking_view'
+  | 'details_done'
+  | 'checkout_open'
+  | 'payment_success'
+  | 'pre_booking_whatsapp'
+  | 'post_booking_whatsapp';
 
 export interface MonthlyLandingPageAttributionRow {
   month: string; // YYYY-MM
@@ -158,10 +164,14 @@ export interface FunnelEventRecord {
   landingPath?: string | null;
   referrerDomain?: string | null;
   fbclid?: string | null;
+  gclid?: string | null;
   utmSource?: string | null;
   utmMedium?: string | null;
   utmCampaign?: string | null;
   utmContent?: string | null;
+  utmTerm?: string | null;
+  inAppBrowser?: 'instagram' | 'facebook' | 'whatsapp' | null;
+  deviceType?: 'mobile' | 'tablet' | 'desktop' | 'unknown' | null;
   timeToFirstReadingMs?: number | null;
   errorCode?: string | null;
   screen?: string | null;

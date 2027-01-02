@@ -11,6 +11,11 @@ import {
   normalizeE164Phone,
 } from '../firebaseAdmin.ts';
 import {checkPhoneLoginEligibility} from '../storageHealth.ts';
+import {
+  buildUserAttributionWriteFields,
+  extractRequestAttribution,
+  resolveCanonicalUserDocForLogin,
+} from './attributionServer.ts';
 import {issueBetaSessionToken} from './betaSessionToken.ts';
 import {deriveStablePhoneUid, getAuthMode} from './fixedCode.ts';
 
@@ -24,6 +29,12 @@ const ipOtpBuckets = new Map<string, number[]>();
 export function clearOtpRateLimitStateForTests(): void {
   phoneOtpBuckets.clear();
   ipOtpBuckets.clear();
+}
+
+export function clearPhoneOtpRateLimitForPhone(phone: string): boolean {
+  const normalized = normalizeE164Phone(phone);
+  if (!normalized) return false;
+  return phoneOtpBuckets.delete(normalized);
 }
 
 function pruneAndCheckBucket(
@@ -333,6 +344,7 @@ export type FirebasePhoneExchangeResult =
       uid: string;
       phone: string;
       preservedExistingUser: boolean;
+      isNewUser: boolean;
       sessionToken: string;
       customToken?: string;
       isAdmin: boolean;
@@ -354,6 +366,12 @@ export type FirebasePhoneExchangeResult =
 export async function exchangeFirebasePhoneIdToken(params: {
   idToken: string;
   hostHeader?: string;
+  visitorKey?: string | null;
+  firstTouch?: unknown;
+  lastTouch?: unknown;
+  attribution?: unknown;
+  cookieHeader?: string | null;
+  userAgent?: string | null;
 }): Promise<FirebasePhoneExchangeResult> {
   const token = (params.idToken ?? '').trim();
   if (!token) {
@@ -413,43 +431,62 @@ export async function exchangeFirebasePhoneIdToken(params: {
     };
   }
 
-  // Canonical UID mapping: preserve existing beta user data keyed by phone number
+  // Canonical UID mapping: attach to existing user record by phone (or visitor) instead of creating a second doc.
+  // For brand-new SMS OTP users with no prior record, use verified.uid directly so Firebase Auth UID === Firestore doc UID.
   const stableUid = deriveStablePhoneUid(normalizedPhone);
-  let canonicalUid = stableUid;
+  let canonicalUid = verified.uid || stableUid;
   let preservedExistingUser = false;
+
+  const nowIso = new Date().toISOString();
+  const safeVisitorKey =
+    typeof params.visitorKey === 'string' &&
+    params.visitorKey.trim() &&
+    params.visitorKey.trim() !== 'anon'
+      ? params.visitorKey.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48)
+      : undefined;
+
+  const reqAttr = extractRequestAttribution({
+    body: {
+      firstTouch: params.firstTouch ?? params.attribution ?? null,
+      lastTouch: params.lastTouch ?? null,
+    },
+    cookieHeader: params.cookieHeader,
+    userAgent: params.userAgent,
+  });
 
   try {
     const db = getAdminDb();
-    const stableSnap = await db.collection('users').doc(stableUid).get();
-    if (stableSnap.exists) {
-      canonicalUid = stableUid;
-      preservedExistingUser = true;
-    } else {
-      const byPhoneSnap = await db
-        .collection('users')
-        .where('phone', '==', normalizedPhone)
-        .limit(1)
-        .get();
-      if (!byPhoneSnap.empty) {
-        canonicalUid = byPhoneSnap.docs[0].id;
-        preservedExistingUser = true;
-      }
-    }
+    const resolved = await resolveCanonicalUserDocForLogin(db, {
+      normalizedPhone,
+      firebaseAuthUid: verified.uid,
+      stableUid,
+      visitorKey: safeVisitorKey,
+    });
+    canonicalUid = resolved.canonicalUid;
+    preservedExistingUser = resolved.preservedExistingUser;
 
-    // Record phone link on canonical user doc without clobbering existing profile fields
-    await db
-      .collection('users')
-      .doc(canonicalUid)
-      .set(
-        {
-          phone: normalizedPhone,
-          firebaseAuthUid: verified.uid,
-          lastPhoneLoginAt: new Date().toISOString(),
-        },
-        {merge: true}
-      );
+    const attrFields = buildUserAttributionWriteFields({
+      existingData: resolved.existingData,
+      firstTouch: reqAttr.firstTouch,
+      lastTouch: reqAttr.lastTouch,
+      nowIso,
+    });
+
+    const userWrite: Record<string, unknown> = {
+      uid: canonicalUid,
+      phone: normalizedPhone,
+      firebaseAuthUid: verified.uid,
+      lastPhoneLoginAt: nowIso,
+      updatedAt: nowIso,
+      ...(safeVisitorKey && !resolved.existingData?.visitorKey ? {visitorKey: safeVisitorKey} : {}),
+      ...(!resolved.existingData?.createdAt ? {createdAt: nowIso} : {}),
+      ...attrFields,
+    };
+
+    // Write ONLY to the single canonical user doc (never creating a second doc for the same phone)
+    await db.collection('users').doc(canonicalUid).set(userWrite, {merge: true});
   } catch {
-    // Non-fatal: continue with deterministic stableUid
+    // Non-fatal: continue with resolved canonicalUid
   }
 
   const isAdmin = isPhoneInAdminPhones(normalizedPhone);
@@ -464,7 +501,9 @@ export async function exchangeFirebasePhoneIdToken(params: {
   });
 
   let customToken: string | undefined;
-  if (!customFirebasePhoneVerifier && process.env.VITEST !== 'true') {
+  // Only mint a customToken when attaching to an existing record whose UID differs from verified.uid
+  const needsUidSwitch = canonicalUid !== verified.uid;
+  if (needsUidSwitch && !customFirebasePhoneVerifier && process.env.VITEST !== 'true') {
     try {
       const claims: Record<string, unknown> = {
         verified_phone: normalizedPhone,
@@ -480,7 +519,6 @@ export async function exchangeFirebasePhoneIdToken(params: {
   if (isAdmin) {
     try {
       const db = getAdminDb();
-      const nowIso = new Date().toISOString();
       await Promise.all([
         db.collection('admins').doc(canonicalUid).set(
           {uid: canonicalUid, phone: normalizedPhone, grantedVia: 'ADMIN_PHONES', updatedAt: nowIso},
@@ -502,6 +540,7 @@ export async function exchangeFirebasePhoneIdToken(params: {
     uid: canonicalUid,
     phone: normalizedPhone,
     preservedExistingUser,
+    isNewUser: !preservedExistingUser,
     sessionToken,
     ...(customToken ? {customToken} : {}),
     isAdmin,

@@ -4,6 +4,7 @@ import {api} from '../../lib/api';
 import type {DashboardDailyPoint, DashboardResponse, DashboardWindowMetrics} from '../../types/console';
 import type {ReportFeedbackSection} from '../../types/pack';
 import {ConsoleLayout} from '../console/ConsoleLayout';
+import {OwnerAnalyticsDashboard} from '../console/OwnerAnalyticsDashboard';
 
 type WindowTab = 'today' | 'last7Days';
 
@@ -37,7 +38,7 @@ const MiniBarChart: React.FC<BarChartProps> = ({
     <div className="bg-white border border-[#E5DCCB] rounded-2xl p-4">
       <div className="flex items-baseline justify-between mb-3">
         <h3 className="text-xs font-semibold text-[#4E463D]">{title}</h3>
-        <span className="text-xs font-semibold tabular-nums text-[#8A5F24]">7d total: {total}</span>
+        <span className="text-xs font-semibold tabular-nums text-[#7A5119]">7d total: {total}</span>
       </div>
       <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
         {points.map((pt) => {
@@ -55,7 +56,7 @@ const MiniBarChart: React.FC<BarChartProps> = ({
                   }}
                 />
               </div>
-              <span className="text-[10px] text-[#786E62] truncate max-w-full">{pt.label}</span>
+              <span className="text-[10px] text-[#5C5348] truncate max-w-full">{pt.label}</span>
             </div>
           );
         })}
@@ -72,7 +73,7 @@ interface MetricCardProps {
 
 const MetricCard: React.FC<MetricCardProps> = ({label, value, sub}) => (
   <div className="bg-white border border-[#E5DCCB] rounded-2xl p-4">
-    <p className="text-xs font-medium text-[#786E62]">{label}</p>
+    <p className="text-xs font-medium text-[#5C5348]">{label}</p>
     <p className="text-2xl font-semibold tabular-nums text-[#1B1917] mt-1">{value}</p>
     {sub && <p className="text-[11px] text-[#6B6258] mt-1">{sub}</p>}
   </div>
@@ -167,7 +168,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
         <section className="bg-white border border-[#E5DCCB] rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                 Cohort summary · {data.cohortSummary.cohort}
               </p>
               <p className="text-sm font-semibold text-[#1B1917] mt-0.5">
@@ -184,13 +185,13 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-xl bg-[#FAF6F0] border border-[#EFE8DA] p-3.5">
-              <p className="text-[11px] font-medium text-[#786E62]">Testers signed up</p>
+              <p className="text-[11px] font-medium text-[#5C5348]">Testers signed up</p>
               <p className="text-2xl font-semibold tabular-nums text-[#1B1917] mt-1">
                 {data.cohortSummary.testersSignedUp}
               </p>
             </div>
             <div className="rounded-xl bg-[#FAF6F0] border border-[#EFE8DA] p-3.5">
-              <p className="text-[11px] font-medium text-[#786E62]">Completed onboarding</p>
+              <p className="text-[11px] font-medium text-[#5C5348]">Completed onboarding</p>
               <p className="text-2xl font-semibold tabular-nums text-[#1B1917] mt-1">
                 {data.cohortSummary.onboardingCompletedPct}%
               </p>
@@ -199,7 +200,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
               </p>
             </div>
             <div className="rounded-xl bg-[#FAF6F0] border border-[#EFE8DA] p-3.5">
-              <p className="text-[11px] font-medium text-[#786E62]">Filled deeper intake</p>
+              <p className="text-[11px] font-medium text-[#5C5348]">Filled deeper intake</p>
               <p className="text-2xl font-semibold tabular-nums text-[#1B1917] mt-1">
                 {data.cohortSummary.intakeFilledPct}%
               </p>
@@ -239,14 +240,14 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
                       <span className="text-[#3F3932] line-clamp-2">
                         {idx + 1}. {q.question}
                       </span>
-                      <span className="tabular-nums font-semibold text-[#8A5F24] shrink-0">
+                      <span className="tabular-nums font-semibold text-[#7A5119] shrink-0">
                         {q.count}×
                       </span>
                     </li>
                   ))}
                 </ol>
               ) : (
-                <p className="text-xs text-[#786E62]">No Ask questions from beta-1 testers yet.</p>
+                <p className="text-xs text-[#5C5348]">No Ask questions from beta-1 testers yet.</p>
               )}
             </div>
 
@@ -281,7 +282,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
         <section className="bg-white border border-[#E5DCCB] rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A6E32]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#7A5119]">
                 AI Cost &amp; Daily Cap ({data.aiCost.dateIst} IST)
               </p>
               <p className="text-sm font-semibold text-[#1B1917] mt-0.5">
@@ -306,7 +307,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-xl bg-[#FAF6F0] border border-[#EFE8DA] p-3.5">
-              <p className="text-[11px] font-medium text-[#786E62]">AI cost today</p>
+              <p className="text-[11px] font-medium text-[#5C5348]">AI cost today</p>
               <p className="text-2xl font-semibold tabular-nums text-[#1B1917] mt-1">
                 ₹{data.aiCost.todayCostInr.toFixed(2)}
               </p>
@@ -315,7 +316,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
               </p>
             </div>
             <div className="rounded-xl bg-[#FAF6F0] border border-[#EFE8DA] p-3.5">
-              <p className="text-[11px] font-medium text-[#786E62]">AI cost last 7 days</p>
+              <p className="text-[11px] font-medium text-[#5C5348]">AI cost last 7 days</p>
               <p className="text-2xl font-semibold tabular-nums text-[#1B1917] mt-1">
                 ₹{data.aiCost.last7DaysCostInr.toFixed(2)}
               </p>
@@ -324,7 +325,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
               </p>
             </div>
             <div className="rounded-xl bg-[#FAF6F0] border border-[#EFE8DA] p-3.5">
-              <p className="text-[11px] font-medium text-[#786E62]">AI cost per tester</p>
+              <p className="text-[11px] font-medium text-[#5C5348]">AI cost per tester</p>
               <p className="text-2xl font-semibold tabular-nums text-[#1B1917] mt-1">
                 ₹{data.aiCost.costPerTesterInr.toFixed(2)}
               </p>
@@ -333,7 +334,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
               </p>
             </div>
             <div className="rounded-xl bg-[#FAF6F0] border border-[#EFE8DA] p-3.5">
-              <p className="text-[11px] font-medium text-[#786E62]">Daily cap remaining</p>
+              <p className="text-[11px] font-medium text-[#5C5348]">Daily cap remaining</p>
               <p className="text-2xl font-semibold tabular-nums text-[#1B1917] mt-1">
                 {data.aiCost.remainingToday}
               </p>
@@ -401,7 +402,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
       {/* Does this fit? */}
       <div className="bg-white border border-[#E5DCCB] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#8A8075]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#5C5348]">
             “Does this fit your life?” feedback
           </p>
           <p className="text-lg font-semibold text-[#1B1917] mt-1 tabular-nums">
@@ -429,7 +430,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
       <div className="bg-white border border-[#E5DCCB] rounded-2xl p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#8A8075]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#5C5348]">
               Reality testing — “Does this match your real life?”
             </p>
             <p className="text-sm font-semibold text-[#1B1917] mt-0.5 tabular-nums">
@@ -439,7 +440,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#EFE8DA] text-[#786E62]">
+            <thead className="border-b border-[#EFE8DA] text-[#5C5348]">
               <tr>
                 <th className="py-2 pr-3 font-semibold">Report section</th>
                 <th className="py-2 px-3 font-semibold text-right text-emerald-700">Accurate</th>
@@ -477,7 +478,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
       <div className="bg-white border border-[#E5DCCB] rounded-2xl p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#8A8075]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#5C5348]">
               Ask Bank — Top clicked suggested chips
             </p>
             <p className="text-sm font-semibold text-[#1B1917] mt-0.5 tabular-nums">
@@ -488,7 +489,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
         {w.topAskChips && w.topAskChips.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#EFE8DA] text-[#786E62]">
+              <thead className="border-b border-[#EFE8DA] text-[#5C5348]">
                 <tr>
                   <th className="py-2 pr-3 font-semibold">Suggested question</th>
                   <th className="py-2 px-3 font-semibold">Topic</th>
@@ -500,7 +501,7 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
                   <tr key={chip.chipId}>
                     <td className="py-2 pr-3 font-medium text-[#1B1917]">{chip.chipText}</td>
                     <td className="py-2 px-3 text-[#6B6258]">{chip.topic}</td>
-                    <td className="py-2 pl-3 text-right tabular-nums font-semibold text-[#8A5F24]">
+                    <td className="py-2 pl-3 text-right tabular-nums font-semibold text-[#7A5119]">
                       {chip.clicks}
                     </td>
                   </tr>
@@ -509,13 +510,13 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
             </table>
           </div>
         ) : (
-          <p className="text-xs text-[#786E62]">No suggested chip clicks recorded in this window yet.</p>
+          <p className="text-xs text-[#5C5348]">No suggested chip clicks recorded in this window yet.</p>
         )}
       </div>
 
       {/* 7-Day IST Bar Charts */}
       <section>
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#786E62] mb-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#5C5348] mb-3">
           Last 7 days (IST daily trend)
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -550,13 +551,51 @@ const DashboardInner: React.FC<{user: User | null}> = ({user}) => {
 };
 
 export const ConsoleDashboardPage: React.FC = () => {
+  const [viewMode, setViewMode] = useState<'analytics' | 'ops'>('analytics');
+
   return (
     <ConsoleLayout
       activeNav="dashboard"
       title="Dashboard"
-      subtitle="Today and Last 7 Days operational metrics in Indian Standard Time (IST)."
+      subtitle="Growth, revenue, conversion funnel, acquisition sources, and IST operational metrics."
     >
-      {({user}) => <DashboardInner user={user} />}
+      {({user, isOwnerOrAdmin, getIdToken}) =>
+        isOwnerOrAdmin ? (
+          <div className="space-y-4">
+            <div className="inline-flex rounded-lg bg-[#EAE2D3] p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('analytics')}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
+                  viewMode === 'analytics'
+                    ? 'bg-[#1B1917] text-white'
+                    : 'text-[#5A5248] hover:text-[#1B1917]'
+                }`}
+              >
+                Analytics Dashboard
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('ops')}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
+                  viewMode === 'ops'
+                    ? 'bg-[#1B1917] text-white'
+                    : 'text-[#5A5248] hover:text-[#1B1917]'
+                }`}
+              >
+                Beta-1 Ops Metrics
+              </button>
+            </div>
+            {viewMode === 'analytics' ? (
+              <OwnerAnalyticsDashboard getIdToken={getIdToken} />
+            ) : (
+              <DashboardInner user={user} />
+            )}
+          </div>
+        ) : (
+          <DashboardInner user={user} />
+        )
+      }
     </ConsoleLayout>
   );
 };

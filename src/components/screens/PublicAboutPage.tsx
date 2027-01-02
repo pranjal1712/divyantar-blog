@@ -7,7 +7,7 @@ import {WhatsAppIcon} from '../WhatsAppIcon';
 const ABOUT_PILLARS = [
   {
     title: 'Rooted in tradition',
-    body: 'Trained under a third-generation Vedic astrologer focused on calm, accurate timing rather than fear or superstition.',
+    body: 'Our astrologer comes from three generations of Vedic astrologers. The focus is on real timing, never fear or superstition.',
     icon: (
       <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
         <circle cx="14" cy="14" r="10.5" stroke="#F7B84F" strokeOpacity="0.32" strokeWidth="1" strokeDasharray="2 3" />
@@ -21,7 +21,7 @@ const ABOUT_PILLARS = [
   },
   {
     title: 'Practical by design',
-    body: 'Built with professionals from IIT, ISB and more to turn timing windows into concrete, real-world next steps.',
+    body: 'Built by people from IIT and ISB so every reading ends with concrete steps you can act on.',
     icon: (
       <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
         <circle cx="14" cy="14" r="10.5" stroke="#6FE3A5" strokeOpacity="0.28" strokeWidth="1" strokeDasharray="2 3" />
@@ -41,7 +41,7 @@ const ABOUT_PILLARS = [
   },
   {
     title: 'Private and precise',
-    body: 'Exact sidereal birth-chart math with Lahiri ayanamsa; your birth details stay encrypted in India and are never sold.',
+    body: 'We use Lahiri ayanamsa sidereal math. Your birth details stay encrypted in India and are never sold.',
     icon: (
       <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
         <circle cx="14" cy="14" r="10.5" stroke="#F7B84F" strokeOpacity="0.3" strokeWidth="1" strokeDasharray="2 3" />
@@ -71,19 +71,19 @@ const METHODOLOGY_STEPS = [
     label: '01 · SIDEREAL MATH',
     title: 'Lahiri Ayanamsa & exact coordinates',
     detail:
-      'Every chart is calculated from your exact date, time, and city coordinates using the standard Indian Lahiri (Chitrapaksha) ayanamsa — never generic Sun-sign horoscopes.',
+      'Every chart starts from your exact birth date, time, and city using the Indian Lahiri (Chitrapaksha) ayanamsa. No Sun-sign generalizations.',
   },
   {
     label: '02 · TIMING LAYERS',
     title: 'Vimshottari Dasha & planetary transits',
     detail:
-      'We combine your active Mahadasha, Antardasha, and Pratyantardasha periods with live Jupiter, Saturn, Rahu-Ketu, and faster transits over your Lagna and Moon chart.',
+      'We combine your active Mahadasha, Antardasha, and Pratyantardasha with live Jupiter, Saturn, Rahu-Ketu, and faster transits over your Lagna and Moon chart.',
   },
   {
     label: '03 · PRACTICAL STEPS',
-    title: 'Reviewed for clarity, zero fear',
+    title: 'Plain English, zero fear',
     detail:
-      'Our ISB/IIT product and guidance team structures every reading into a clear verdict, Supportive vs. Careful month windows, and grounded actions you can execute right away.',
+      'Every answer gives you a straight verdict, Good time vs. Be careful months, and practical actions you can actually do.',
   },
 ];
 
@@ -126,8 +126,8 @@ export const PublicAboutPage: React.FC = () => {
           </h1>
           <p className="text-base leading-relaxed text-[#D4D5EE]">
             Divyantar turns your Vedic birth chart into clear timing and practical steps for career,
-            money and relationships — guided by a third-generation Vedic astrologer lineage and
-            built with alumni from ISB and IIT. No fear, no remedy upsell.
+            money and relationships. Our astrologer comes from three generations of astrologers. The
+            app is built by people from IIT and ISB. No scare stories. No gemstones to buy.
           </p>
         </section>
 
@@ -163,9 +163,9 @@ export const PublicAboutPage: React.FC = () => {
               How we calculate and verify every timing window
             </h2>
             <p className="text-sm leading-relaxed text-[#D4D5EE]">
-              Every reading blends classical Jyotish rules passed down through our 3rd-generation
-              astrologer lineage with repeatable astronomical math and structured decision science
-              developed by alumni from ISB and IIT.
+              We pair classical Jyotish rules from a three-generation astrologer family with
+              repeatable astronomical math and plain-English answers built by people from ISB and
+              IIT.
             </p>
           </div>
 
@@ -220,8 +220,8 @@ export const PublicAboutPage: React.FC = () => {
               Questions about your chart, billing, or privacy?
             </h2>
             <p className="text-sm leading-relaxed text-[#D4D5EE]">
-              Reach our team directly — we usually respond within 24 hours. Failed answers
-              automatically restore your credit, and unused packs are covered by our transparent{' '}
+              Write to us directly. We usually reply within 24 hours. If an answer fails to load,
+              your credit goes straight back, and unused packs are covered by our{' '}
               <a
                 href="/refund-policy"
                 className="font-medium text-[#F7B84F] underline underline-offset-4 hover:text-[#FBF5E6]"

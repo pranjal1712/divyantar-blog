@@ -370,7 +370,7 @@ describe('SEO Plan Alignment (A-G) + Verdict Consistency + Rule Engine Calibrati
       'About Divyantar: Clear, Practical Vedic Astrology'
     );
     expect(PUBLIC_SEO_BY_PATH['/about'].description).toBe(
-      'Divyantar turns your Vedic birth chart into clear timing and practical steps for career, money and relationships. No fear, no remedy upsell.'
+      'Divyantar turns your Vedic birth chart into clear timing and practical steps for career, money and relationships. No scare stories. No gemstones to buy.'
     );
     const aboutHtml = renderPublicPageMarkup('/about').html;
     const aboutH1Match = aboutHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
@@ -450,20 +450,20 @@ describe('SEO Plan Alignment (A-G) + Verdict Consistency + Rule Engine Calibrati
     expect(extractReferrerDomain('https://divyantar.com/pricing', 'divyantar.com')).toBe('direct');
     expect(extractReferrerDomain('', 'divyantar.com')).toBe('direct');
 
-    // First page view locks landing attribution for the entire session
+    // First page view locks landing attribution for the entire 90-day window
     const first = captureLandingAttribution('/career-astrology?q=secret', 'https://www.google.com/search');
-    expect(first).toEqual({
+    expect(first).toMatchObject({
       landingPath: '/career-astrology',
       referrerDomain: 'google.com',
     });
 
-    // Subsequent page views in the same session do NOT overwrite first-touch landing attribution
+    // Subsequent page views do NOT overwrite first-touch landing attribution
     const second = captureLandingAttribution('/pricing', 'https://instagram.com/divyantarofficial/');
-    expect(second).toEqual({
+    expect(second).toMatchObject({
       landingPath: '/career-astrology',
       referrerDomain: 'google.com',
     });
-    expect(getLandingAttribution()).toEqual({
+    expect(getLandingAttribution()).toMatchObject({
       landingPath: '/career-astrology',
       referrerDomain: 'google.com',
     });

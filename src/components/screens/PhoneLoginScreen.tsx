@@ -2,12 +2,18 @@ import React, {useEffect, useRef, useState} from 'react';
 import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
+  signOut,
   type ConfirmationResult,
 } from 'firebase/auth';
 import {BRAND_NAME} from '../../../config/brand';
 import {trackAnalyticsEvent} from '../../lib/analytics';
 import {api} from '../../lib/api';
-import {saveStoredBetaSession} from '../../lib/betaSession';
+import {
+  clearStoredBetaSession,
+  getActiveAuthUser,
+  saveStoredBetaSession,
+  setPhoneExchangeInProgress,
+} from '../../lib/betaSession';
 import {auth, ensureAuthPersistence, signInWithCustomToken} from '../../lib/firebase';
 import {getOrCreateVisitorKey, isFunnelBirthDraftReady, readFunnelDraft} from '../../lib/funnelDraft';
 import {isPreviewDevEnvironment} from '../../lib/previewEnv';
@@ -32,7 +38,10 @@ export interface AuthErrorInfo {
   friendly: string;
 }
 
-export function extractAuthErrorInfo(error: unknown): AuthErrorInfo {
+export function extractAuthErrorInfo(
+  error: unknown,
+  lang: 'en' | 'hi' | 'hinglish' = 'en'
+): AuthErrorInfo {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as {code?: unknown}).code || '') || null
@@ -44,40 +53,93 @@ export function extractAuthErrorInfo(error: unknown): AuthErrorInfo {
         ? String((error as {message?: unknown}).message || '')
         : String(error ?? '');
 
+  const isHi = lang === 'hi';
+  const isHinglish = lang === 'hinglish';
+
   let friendly: string;
   switch (code) {
     case 'auth/invalid-phone-number':
     case 'auth/missing-phone-number':
-      friendly = 'Please enter a valid mobile number (e.g. 9876543210 or +919876543210).';
+    case 'invalid_indian_mobile':
+      friendly =
+        code === 'invalid_indian_mobile' && message
+          ? message
+          : isHi
+            ? 'कृपया सही 10 अंकों का मोबाइल नंबर दर्ज करें।'
+            : isHinglish
+              ? 'Kripya sahi 10-digit mobile number daalein.'
+              : 'Please enter a valid mobile number (e.g. 9876543210 or +919876543210).';
       break;
     case 'auth/too-many-requests':
     case 'rate_limited':
-      friendly = message || 'Too many attempts right now. Please wait 15 minutes and try again.';
+    case 'otp_rate_limited':
+    case 'otp_daily_limit':
+    case 'otp_ip_rate_limited':
+    case 'otp_ip_daily_limited':
+    case 'otp_device_rate_limited':
+    case 'otp_device_daily_limited':
+    case 'otp_resend_limit':
+    case 'otp_cooldown':
+    case 'otp_verify_locked':
+      friendly =
+        message ||
+        (isHi
+          ? 'बहुत अधिक प्रयास हुए हैं। कृपया थोड़ी देर बाद फिर प्रयास करें।'
+          : isHinglish
+            ? 'Bahut zyada tries ho gaye hain. Kripya thodi der baad dobara try karein.'
+            : 'Too many attempts right now. Please wait 15 minutes and try again.');
       break;
     case 'auth/quota-exceeded':
-      friendly = 'SMS quota for this project has been reached. Please try again later.';
+      friendly = isHi
+        ? 'इस समय SMS सेवा की सीमा पूरी हो गई है। कृपया थोड़ी देर बाद प्रयास करें।'
+        : isHinglish
+          ? 'Is waqt SMS quota poora ho gaya hai. Kripya thodi der baad try karein.'
+          : 'SMS quota for this project has been reached. Please try again later.';
       break;
     case 'auth/invalid-verification-code':
-      friendly = 'That 6-digit code did not match. Please check and try again.';
-      break;
     case 'invalid_code':
-      friendly = message || 'That 6-digit code did not match. Please check and try again.';
+      friendly =
+        (code === 'invalid_code' && message) ||
+        (isHi
+          ? 'यह 6 अंकों का कोड मेल नहीं खाया। कृपया जाँच कर फिर से दर्ज करें।'
+          : isHinglish
+            ? 'Yeh 6-digit code match nahi hua. Kripya check karke dobara daalein.'
+            : 'That 6-digit code did not match. Please check and try again.');
       break;
     case 'phone_not_in_allowlist':
     case 'shared_test_number_blocked':
     case 'tester_code_not_configured':
-      friendly = message || 'This mobile number is not enabled for sign-in right now.';
+      friendly =
+        message ||
+        (isHi
+          ? 'यह मोबाइल नंबर अभी साइन-इन के लिए उपलब्ध नहीं है।'
+          : isHinglish
+            ? 'Yeh mobile number abhi sign-in ke liye available nahi hai.'
+            : 'This mobile number is not enabled for sign-in right now.');
       break;
     case 'auth/code-expired':
-      friendly = 'That code has expired. Tap resend to get a fresh one.';
+    case 'otp_expired':
+      friendly =
+        (code === 'otp_expired' && message) ||
+        (isHi
+          ? 'इस कोड की समय-सीमा समाप्त हो गई है। नया कोड पाने के लिए फिर भेजें पर टैप करें।'
+          : isHinglish
+            ? 'Is code ka time khatam ho gaya hai. Naya code paane ke liye dobara bhejein par tap karein.'
+            : 'That code has expired. Tap Resend code to get a fresh one.');
       break;
     case 'auth/operation-not-allowed':
       if (/region/i.test(message)) {
-        friendly =
-          'SMS for this region is not enabled yet in Firebase Authentication (Settings → SMS region policy).';
+        friendly = isHi
+          ? 'इस क्षेत्र के लिए SMS साइन-इन अभी चालू नहीं है।'
+          : isHinglish
+            ? 'Is region ke liye SMS sign-in abhi enable nahi hai.'
+            : 'SMS for this region is not enabled yet in Firebase Authentication (Settings → SMS region policy).';
       } else {
-        friendly =
-          'Phone sign-in is not enabled yet in Firebase Authentication for this project.';
+        friendly = isHi
+          ? 'फोन साइन-इन अभी उपलब्ध नहीं है। कृपया कुछ देर बाद प्रयास करें।'
+          : isHinglish
+            ? 'Phone sign-in abhi available nahi hai. Kripya thodi der baad try karein.'
+            : 'Phone sign-in is not enabled yet in Firebase Authentication for this project.';
       }
       break;
     case 'auth/billing-not-enabled':
@@ -89,13 +151,27 @@ export function extractAuthErrorInfo(error: unknown): AuthErrorInfo {
       break;
     case 'auth/captcha-check-failed':
     case 'auth/invalid-app-credential':
-      friendly = 'Security check could not complete. Please try again.';
+      friendly = isHi
+        ? 'सुरक्षा जाँच पूरी नहीं हो सकी। कृपया फिर प्रयास करें।'
+        : isHinglish
+          ? 'Security check poora nahi ho saka. Kripya dobara try karein.'
+          : 'Security check could not complete. Please try again.';
       break;
     case 'auth/network-request-failed':
-      friendly = 'Network error while reaching Firebase. Check your connection and try again.';
+      friendly = isHi
+        ? 'नेटवर्क में समस्या है। कृपया अपना इंटरनेट जाँच कर फिर प्रयास करें।'
+        : isHinglish
+          ? 'Network mein dikkat hai. Apna internet check karke dobara try karein.'
+          : 'Network error while verifying your number. Check your connection and try again.';
       break;
     default:
-      friendly = message || 'Could not complete sign-in right now. Please try again.';
+      friendly =
+        message ||
+        (isHi
+          ? 'अभी साइन-इन पूरा नहीं हो सका। कृपया फिर प्रयास करें।'
+          : isHinglish
+            ? 'Abhi sign-in poora nahi ho saka. Kripya dobara try karein.'
+            : 'Could not complete sign-in right now. Please try again.');
       break;
   }
 
@@ -141,7 +217,9 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
   const [resendSecondsLeft, setResendSecondsLeft] = useState(0);
   const [errorInfo, setErrorInfo] = useState<AuthErrorInfo | null>(null);
 
-  const activeOtpFlowRef = useRef<'firebase_sms' | 'static_tester' | 'fixed_code'>('fixed_code');
+  const activeOtpFlowRef = useRef<'msg91_sms' | 'firebase_sms' | 'static_tester' | 'fixed_code'>(
+    'fixed_code'
+  );
   const confirmationRef = useRef<ConfirmationResult | null>(null);
   const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
   const recaptchaWidgetIdRef = useRef<number | null>(null);
@@ -183,6 +261,42 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
       }, 60);
     }
   }, [stage]);
+
+  // WebOTP API SMS auto-fill where supported (Android Chrome / mobile WebKit)
+  useEffect(() => {
+    if (stage !== 'otp' || authMode !== 'sms') return;
+    if (
+      typeof window === 'undefined' ||
+      !('OTPCredential' in window) ||
+      typeof navigator === 'undefined' ||
+      !navigator.credentials?.get
+    ) {
+      return;
+    }
+    const ac = new AbortController();
+    const creds = navigator.credentials as unknown as {
+      get: (options: Record<string, unknown>) => Promise<{code?: string} | null>;
+    };
+    creds
+      .get({
+        otp: {transport: ['sms']},
+        signal: ac.signal,
+      })
+      .then((otpCred) => {
+        const received = typeof otpCred?.code === 'string' ? otpCred.code.replace(/\D/g, '') : '';
+        if (received.length >= OTP_LENGTH) {
+          const six = received.slice(0, OTP_LENGTH);
+          setOtpDigits(six.split(''));
+          window.setTimeout(() => otpRefs.current[OTP_LENGTH - 1]?.focus(), 0);
+        }
+      })
+      .catch(() => {
+        // Ignore abort / unsupported / user dismissed
+      });
+    return () => {
+      ac.abort();
+    };
+  }, [stage, authMode]);
 
   useEffect(() => {
     return () => {
@@ -236,7 +350,14 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
   };
 
   const handleAuthFailure = (error: unknown) => {
-    const info = extractAuthErrorInfo(error);
+    const info = extractAuthErrorInfo(error, lang);
+    const retryAfter =
+      typeof error === 'object' && error !== null && 'retryAfterSec' in error
+        ? Number((error as {retryAfterSec?: unknown}).retryAfterSec)
+        : NaN;
+    if (info.code === 'otp_cooldown' && Number.isFinite(retryAfter) && retryAfter > 0) {
+      setResendSecondsLeft(Math.ceil(retryAfter));
+    }
     if (!isFixedCode && isFirebaseConfigAuthError(info.code)) {
       void api.reportClientError({
         route: '/login/firebase-phone',
@@ -246,7 +367,11 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
       setErrorInfo({
         code: info.code,
         message: info.message,
-        friendly: 'Login temporarily unavailable, try again shortly',
+        friendly: isHi
+          ? 'लॉग-इन अभी अस्थायी रूप से उपलब्ध नहीं है, कृपया थोड़ी देर बाद प्रयास करें।'
+          : isHinglish
+            ? 'Login abhi temporary unavailable hai, kripya thodi der baad try karein.'
+            : 'Login temporarily unavailable, try again shortly.',
       });
       return;
     }
@@ -254,6 +379,19 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
   };
 
   const isFixedCode = authMode !== 'sms';
+
+  const startFirebasePhoneOtp = async (phoneE164: string) => {
+    const otpGate = await api.checkOtpEligibility(phoneE164);
+    activeOtpFlowRef.current = otpGate.flow;
+    if (otpGate.flow === 'firebase_sms') {
+      await ensureAuthPersistence();
+      const verifier = await getOrCreateRecaptcha();
+      const confirmation = await signInWithPhoneNumber(auth, otpGate.normalizedPhone, verifier);
+      confirmationRef.current = confirmation;
+    } else {
+      confirmationRef.current = null;
+    }
+  };
 
   // Step 1: Validate phone & advance to 6-box OTP stage (for BOTH fixed_code & sms modes)
   const handleSendCode = async (e: React.FormEvent) => {
@@ -291,18 +429,25 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
       }
       setIsNewAccount(check.accountExists !== true);
 
+      let cooldownSec = RESEND_COOLDOWN_SECONDS;
       if (!isFixedCode) {
-        // Enforce server-side India-only + 5/phone/hr & 20/IP/hr rate limits before triggering Firebase SMS
-        const otpGate = await api.checkOtpEligibility(e164);
-        activeOtpFlowRef.current = otpGate.flow;
-        if (otpGate.flow === 'firebase_sms') {
-          await ensureAuthPersistence();
-          const verifier = await getOrCreateRecaptcha();
-          const confirmation = await signInWithPhoneNumber(auth, otpGate.normalizedPhone, verifier);
-          confirmationRef.current = confirmation;
+        if (e164.startsWith('+91')) {
+          // Primary route for Indian (+91) numbers: MSG91 SendOTP v5 with automatic Firebase fallback
+          const msg91Res = await api.sendMsg91Otp({
+            phone: e164,
+            language: lang,
+            visitorKey: getOrCreateVisitorKey(),
+          });
+          if (msg91Res.ok) {
+            activeOtpFlowRef.current = msg91Res.flow;
+            confirmationRef.current = null;
+            cooldownSec = msg91Res.cooldownSec || RESEND_COOLDOWN_SECONDS;
+          } else if (msg91Res.fallbackToFirebase) {
+            await startFirebasePhoneOtp(msg91Res.normalizedPhone || e164);
+          }
         } else {
-          // Allowlisted reviewer number (TEST_PHONE_ALLOWLIST) — never falls back for regular numbers
-          confirmationRef.current = null;
+          // Non-+91 numbers keep Firebase Phone OTP unchanged
+          await startFirebasePhoneOtp(e164);
         }
       } else {
         activeOtpFlowRef.current = 'fixed_code';
@@ -311,7 +456,7 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
       setNormalizedPhone(e164);
       setOtpDigits(Array(OTP_LENGTH).fill(''));
       setVerifiedTick(false);
-      setResendSecondsLeft(RESEND_COOLDOWN_SECONDS);
+      setResendSecondsLeft(cooldownSec);
       setStage('otp');
       trackAnalyticsEvent('otp_sent', {method: activeOtpFlowRef.current});
       void api.trackFunnelEvent('otp_sent', getOrCreateVisitorKey()).catch(() => {});
@@ -366,15 +511,20 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
     }
 
     setBusy(true);
+    const visitorKey = getOrCreateVisitorKey();
     try {
       await ensureAuthPersistence();
       if (isFixedCode || activeOtpFlowRef.current === 'static_tester') {
-        const loginRes = await api.fixedCodeLogin(e164, cleanCode);
-        trackAnalyticsEvent('login_success', {method: activeOtpFlowRef.current});
-        void api.trackFunnelEvent('otp_verified', getOrCreateVisitorKey()).catch(() => {});
+        const loginRes = await api.fixedCodeLogin(e164, cleanCode, visitorKey);
+        trackAnalyticsEvent('login_success', {
+          method: activeOtpFlowRef.current,
+          is_new_user: loginRes.isNewUser !== false,
+          registration_guard_key: loginRes.uid,
+        });
         setVerifiedTick(true);
         await new Promise((resolve) => window.setTimeout(resolve, 420));
         if (loginRes.customToken) {
+          clearStoredBetaSession();
           await signInWithCustomToken(auth, loginRes.customToken);
         } else if (loginRes.sessionToken) {
           saveStoredBetaSession({
@@ -384,6 +534,52 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
             isAdmin: loginRes.isAdmin,
             isGuide: loginRes.isGuide,
           });
+          if (auth.currentUser && auth.currentUser.uid !== loginRes.uid) {
+            await signOut(auth).catch(() => {});
+          }
+        }
+        const activeToken = await getActiveAuthUser()
+          ?.getIdToken()
+          .catch(() => loginRes.sessionToken ?? null);
+        void api.trackFunnelEvent('otp_verified', visitorKey, activeToken).catch(() => {});
+      } else if (activeOtpFlowRef.current === 'msg91_sms') {
+        // Hold onAuthStateChanged until canonical UID sign-in completes so no duplicate user doc is created
+        setPhoneExchangeInProgress(true);
+        try {
+          const verified = await api.verifyMsg91Otp({
+            phone: e164,
+            otp: cleanCode,
+            language: lang,
+            visitorKey,
+          });
+          trackAnalyticsEvent('login_success', {
+            method: 'msg91_sms',
+            is_new_user: verified.isNewUser,
+            registration_guard_key: verified.uid,
+          });
+          setVerifiedTick(true);
+          await new Promise((resolve) => window.setTimeout(resolve, 420));
+          if (verified.customToken) {
+            clearStoredBetaSession();
+            await signInWithCustomToken(auth, verified.customToken);
+          } else {
+            saveStoredBetaSession({
+              token: verified.sessionToken,
+              uid: verified.uid,
+              phone: verified.normalizedPhone || e164,
+              isAdmin: verified.isAdmin,
+              isGuide: verified.isGuide,
+            });
+            if (auth.currentUser && auth.currentUser.uid !== verified.uid) {
+              await signOut(auth).catch(() => {});
+            }
+          }
+          const activeToken = await getActiveAuthUser()
+            ?.getIdToken()
+            .catch(() => verified.sessionToken);
+          void api.trackFunnelEvent('otp_verified', visitorKey, activeToken).catch(() => {});
+        } finally {
+          setPhoneExchangeInProgress(false);
         }
       } else {
         if (!confirmationRef.current) {
@@ -391,28 +587,51 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
           setErrorInfo({
             code: null,
             message: 'Missing confirmationResult',
-            friendly: 'Please request a new verification OTP.',
+            friendly: isHi
+              ? 'कृपया नया OTP मँगवाएँ।'
+              : isHinglish
+                ? 'Kripya naya OTP mangwaayein.'
+                : 'Please request a new verification OTP.',
           });
           setBusy(false);
           return;
         }
-        const cred = await confirmationRef.current.confirm(cleanCode);
-        const firebaseIdToken = await cred.user.getIdToken();
-        const exchange = await api.exchangeFirebasePhoneToken(firebaseIdToken);
-        trackAnalyticsEvent('login_success', {method: 'sms'});
-        void api.trackFunnelEvent('otp_verified', getOrCreateVisitorKey()).catch(() => {});
-        setVerifiedTick(true);
-        await new Promise((resolve) => window.setTimeout(resolve, 420));
-        if (exchange.customToken) {
-          await signInWithCustomToken(auth, exchange.customToken);
-        } else {
-          saveStoredBetaSession({
-            token: exchange.sessionToken,
-            uid: exchange.uid,
-            phone: exchange.normalizedPhone || e164,
-            isAdmin: exchange.isAdmin,
-            isGuide: exchange.isGuide,
+        // Hold onAuthStateChanged until canonical UID exchange completes so no transient duplicate user doc is touched
+        setPhoneExchangeInProgress(true);
+        try {
+          const cred = await confirmationRef.current.confirm(cleanCode);
+          const firebaseIdToken = await cred.user.getIdToken();
+          const exchange = await api.exchangeFirebasePhoneToken(firebaseIdToken, visitorKey);
+          trackAnalyticsEvent('login_success', {
+            method: 'sms',
+            is_new_user: exchange.isNewUser,
+            registration_guard_key: exchange.uid,
           });
+          setVerifiedTick(true);
+          await new Promise((resolve) => window.setTimeout(resolve, 420));
+          if (exchange.uid === cred.user.uid) {
+            // Canonical UID matches Firebase Auth UID directly — keep native Firebase Auth session
+            clearStoredBetaSession();
+          } else if (exchange.customToken) {
+            clearStoredBetaSession();
+            await signInWithCustomToken(auth, exchange.customToken);
+          } else {
+            // Attaching to an existing record without customToken: switch cleanly to canonical betaSession & sign out mismatched FB UID
+            saveStoredBetaSession({
+              token: exchange.sessionToken,
+              uid: exchange.uid,
+              phone: exchange.normalizedPhone || e164,
+              isAdmin: exchange.isAdmin,
+              isGuide: exchange.isGuide,
+            });
+            await signOut(auth).catch(() => {});
+          }
+          const activeToken = await getActiveAuthUser()
+            ?.getIdToken()
+            .catch(() => exchange.sessionToken);
+          void api.trackFunnelEvent('otp_verified', visitorKey, activeToken).catch(() => {});
+        } finally {
+          setPhoneExchangeInProgress(false);
         }
       }
     } catch (error) {
@@ -485,17 +704,25 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
     setErrorInfo(null);
     setBusy(true);
     try {
+      let cooldownSec = RESEND_COOLDOWN_SECONDS;
       if (!isFixedCode) {
-        const otpGate = await api.checkOtpEligibility(normalizedPhone);
-        activeOtpFlowRef.current = otpGate.flow;
-        if (otpGate.flow === 'firebase_sms') {
-          const verifier = await getOrCreateRecaptcha();
-          const confirmation = await signInWithPhoneNumber(auth, otpGate.normalizedPhone, verifier);
-          confirmationRef.current = confirmation;
+        if (activeOtpFlowRef.current === 'msg91_sms' && normalizedPhone.startsWith('+91')) {
+          const resendRes = await api.resendMsg91Otp({
+            phone: normalizedPhone,
+            language: lang,
+            visitorKey: getOrCreateVisitorKey(),
+          });
+          if (resendRes.ok) {
+            cooldownSec = resendRes.cooldownSec || RESEND_COOLDOWN_SECONDS;
+          } else if (resendRes.fallbackToFirebase) {
+            await startFirebasePhoneOtp(normalizedPhone);
+          }
+        } else {
+          await startFirebasePhoneOtp(normalizedPhone);
         }
       }
       setOtpDigits(Array(OTP_LENGTH).fill(''));
-      setResendSecondsLeft(RESEND_COOLDOWN_SECONDS);
+      setResendSecondsLeft(cooldownSec);
       showToast(
         isHi
           ? 'नया OTP भेजा गया है।'
@@ -627,7 +854,9 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
                 >
                   {isHi
                     ? 'आपका उत्तर निजी रूप से सहेजने के लिए हम एक कोड टेक्स्ट करेंगे।'
-                    : "We'll text a code to save your answer privately."}
+                    : isHinglish
+                      ? 'Aapka jawab private save karne ke liye hum ek code SMS karenge.'
+                      : "We'll text a code to save your answer privately."}
                 </p>
               </div>
 
@@ -823,10 +1052,10 @@ export const PhoneLoginScreen: React.FC<PhoneLoginScreenProps> = ({
                   : 'Your number stays private.'}
             </strong>{' '}
             {isHi
-              ? 'केवल लॉग इन के लिए उपयोग होता है — कभी बेचा नहीं जाता, कभी भी हटाएँ।'
+              ? 'केवल लॉग इन के लिए उपयोग होता है। कभी बेचा नहीं जाता, कभी भी हटा सकते हैं।'
               : isHinglish
-                ? 'Sirf sign-in ke liye use hota hai — kabhi nahi becha jaata, kabhi bhi delete karein.'
-                : 'Used only to sign you in — never sold, never spammed, delete anytime.'}
+                ? 'Sirf sign-in ke liye use hota hai. Kabhi nahi becha jaata, kabhi bhi delete karein.'
+                : 'Used only to sign you in. Never sold, never spammed, delete anytime.'}
           </div>
 
           {errorInfo && (
